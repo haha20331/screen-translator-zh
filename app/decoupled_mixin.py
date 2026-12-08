@@ -49,6 +49,10 @@ class DecoupledTranslationMixin:
             return
         self._pipeline_succeeded = True  # 辨識這一輪成功了（翻譯成不成功另外算）
         self._cancel_no_text_timer()  # 這一輪抓到文字了：不用因為「沒有字幕」關掉譯文
+        if self._monitor_paused:
+            # 暫停中：穩定化已經說這組文字和顯示中的不同（相同的話根本不會交過來）。不翻譯，把畫面上舊的譯文關掉
+            self._close_translation_after_change()
+            return
         verdict = self._translation_scheduler.submit(job.key, job)
         if verdict == START:
             self._start_translation(job)

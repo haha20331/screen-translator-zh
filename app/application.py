@@ -38,6 +38,7 @@ from app.model_loading_mixin import ModelLoadingMixin
 from app.model_release_mixin import ModelReleaseMixin
 from app.models import CaptureInfo, TextRegion
 from app.monitor_mixin import MonitorMixin
+from app.monitor_pause_mixin import MonitorPauseMixin
 from app.pipeline_mixin import PipelineMixin
 from app.runtime import main_script, sys_executable
 from app.settings_mixin import SettingsMixin
@@ -83,6 +84,7 @@ class Application(
     ClipboardMixin,
     HistoryMixin,
     MonitorMixin,
+    MonitorPauseMixin,
     CaptureMixin,
     SettingsMixin,
     PipelineMixin,
@@ -160,6 +162,7 @@ class Application(
         self._foreground_tracker.timeout.connect(self._remember_external_foreground)
 
         self._monitor_active = False
+        self._monitor_paused = False  # 監視框右上角的暫停按鈕：暫停翻譯，監控與模型照舊（app/monitor_pause_mixin.py）
         self._monitor_request: dict | None = None
         self._monitor_timer = QTimer(self)
         self._monitor_timer.setSingleShot(True)

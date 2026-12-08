@@ -6,6 +6,7 @@ from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
     QPoint,
+    QPointF,
     QPropertyAnimation,
     QRect,
     Qt,
@@ -13,7 +14,7 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QRegion
+from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPolygonF, QRegion
 from PySide6.QtWidgets import QToolTip, QWidget
 
 from app.logger import get_logger
@@ -29,8 +30,9 @@ DIM_OPACITY = 0.3  # 變透明之後的整體不透明度（框線還看得到�
 CURSOR_POLL_MS = 50  # 同時決定移動符號在游標進出框時多快出現、消失
 # 拖曳、縮放時，通知譯文面板跟著框走的最短間隔：滑鼠事件可以一秒來好幾百個，面板不必每個都重排一次
 REGION_UPDATE_MS = 16
-# 框的最小尺寸（邏輯像素）：再小的話兩個移動符號就疊在一起了。拉出來的框比這個小，也照這個大小先建出來
-MIN_FRAME_SIZE = (64, 40)
+# 框的最小尺寸（邏輯像素）：再小的話移動符號與暫停按鈕就疊在一起了（右上的暫停按鈕和右下的移動符號上下排在同一欄，
+# 高度要放得下兩個 18 px 的方塊加上間隔）。拉出來的框比這個小，也照這個大小先建出來
+MIN_FRAME_SIZE = (64, 64)
 # 框是「中空」的：只有邊框那一圈（縮放用）與左上、右下兩個移動符號收得到滑鼠，中間整片讓滑鼠穿過去，
 # 點得到下面真正的畫面。中間靠視窗的形狀（setMask）排除在視窗之外。
 # 另外：Windows 的分層視窗（透明背景）對「逐點透明度是 0」的像素也讓滑鼠穿過去，所以邊框那一圈（9 px 寬，實際畫出來的線只有
@@ -41,6 +43,10 @@ DRAG_CENTER = "center"
 DRAG_MODES = (DRAG_GRIPS, DRAG_CENTER)
 # 游標停在可以拖曳移動的地方（移動符號；「拖框的中央」模式則是框的中央）時另外顯示的提示，其餘地方顯示整體的操作說明
 MOVE_TIP = "拖曳移動，雙擊關閉"
+# 右上角的暫停按鈕（規格與移動符號一致：18 px 的主題色方塊，只在游標位於框內時畫出來）：游標停在上面時顯示的提示
+PAUSE_TIP = "暫停翻譯（保留目前的譯文，框內文字改變就關閉譯文）"
+RESUME_TIP = "繼續翻譯"
+PAUSE_HIT = 9  # _hit_test 的回傳值：暫停按鈕
 BAND = 9  # 邊框那一圈的寬度，也是縮放的把手範圍
 RING_ALPHA = 1
 GRIP = 18  # 移動符號的邊長
@@ -56,6 +62,8 @@ class MonitorRegionSelector(QWidget):
     region_committed = Signal(object)
     # 双击停止监控
     stop_requested = Signal()
+    # 按了右上角的暫停按鈕：參數是按完之後的狀態（True = 暫停中）
+    pause_toggled = Signal(bool)
 
     _HANDLE = BAND
 
@@ -80,6 +88,8 @@ class MonitorRegionSelector(QWidget):
         self._accent = QColor(accent)
         self._highlight_color = QColor(accent)
         self._dragging = False
+        self._paused = False  # 暫停翻譯中：按鈕改畫成「繼續」，框線改成虛線（游標不在框內、按鈕看不見時也看得出來）
+        self._pause_pressed = False  # 在暫停按鈕上按下去了，放開時還在按鈕上才算按一下
         self._resize_dir = 0
         self._settled = False  # 使用者已經動過框（或位置已經確認過）：不再自動校正位置
         self._press_global = QPoint()  # 按下去那一刻游標的螢幕座標：拖曳量都用螢幕座標算（見 mouseMoveEvent）
@@ -150,7 +160,18 @@ class MonitorRegionSelector(QWidget):
             self._idle_timer.start()
 
     def grips_visible(self) -> bool:
+        """移動符號（以及右上角的暫停按鈕）現在畫出來了嗎。"""
         return self._grips_visible
+
+    def is_paused(self) -> bool:
+        return self._paused
+
+    def set_paused(self, paused: bool) -> None:
+        """由程式設定暫停狀態（不發出 pause_toggled）：按鈕的圖示、提示與框線跟著換。"""
+        paused = bool(paused)
+        if paused != self._paused:
+            self._paused = paused
+            self.update()
 
     def _set_grips_visible(self, visible: bool) -> None:
         if visible != self._grips_visible:
@@ -276,8 +297,12 @@ class MonitorRegionSelector(QWidget):
         bottom_right = QRect(self.width() - GRIP_INSET - GRIP, self.height() - GRIP_INSET - GRIP, GRIP, GRIP)
         return top_left, bottom_right
 
+    def _pause_rect(self) -> QRect:
+        """右上角暫停按鈕的位置（視窗內座標）：和移動符號一樣大、離框外緣一樣遠。"""
+        return QRect(self.width() - GRIP_INSET - GRIP, GRIP_INSET, GRIP, GRIP)
+
     def _shape(self) -> QRegion:
-        """收得到滑鼠的範圍：邊框那一圈加上兩個移動符號；其餘（框的中間）不屬於這個視窗，滑鼠直接穿到下面。
+        """收得到滑鼠的範圍：邊框那一圈加上兩個移動符號與暫停按鈕；其餘（框的中間）不屬於這個視窗，滑鼠直接穿到下面。
         「拖框的中央」模式整個框都收滑鼠。"""
         w, h = self.width(), self.height()
         if self._drag_mode == DRAG_CENTER:
@@ -285,7 +310,7 @@ class MonitorRegionSelector(QWidget):
         ring = QRegion(0, 0, w, h).subtracted(QRegion(BAND, BAND, max(0, w - 2 * BAND), max(0, h - 2 * BAND)))
         for grip in self._grip_rects():
             ring = ring.united(QRegion(grip))
-        return ring
+        return ring.united(QRegion(self._pause_rect()))
 
     def _update_shape(self) -> None:
         if self._drag_mode == DRAG_CENTER:
@@ -295,13 +320,18 @@ class MonitorRegionSelector(QWidget):
 
     def _update_tooltip(self) -> None:
         if self._drag_mode == DRAG_CENTER:
-            self.setToolTip("按住框的中央拖曳來移動 · 拖邊框與四個角來縮放 · 雙擊停止即時監控")
+            self.setToolTip("按住框的中央拖曳來移動 · 拖邊框與四個角來縮放 · 右上角按鈕暫停／繼續翻譯 · 雙擊停止即時監控")
         else:
-            self.setToolTip("按住左上或右下角的移動符號拖曳來移動 · 拖邊框與四個角來縮放 · 雙擊邊框或符號停止即時監控")
+            self.setToolTip(
+                "按住左上或右下角的移動符號拖曳來移動 · 拖邊框與四個角來縮放 · 右上角按鈕暫停／繼續翻譯 · 雙擊邊框或符號停止即時監控"
+            )
 
     def _tooltip_at(self, pos: QPoint) -> tuple[str, QRect]:
         """游標在 pos（視窗內座標）時要顯示的提示，以及這段提示管到哪個範圍（離開那個範圍就換一則）。"""
-        if self._hit_test(pos) == 0:
+        hit = self._hit_test(pos)
+        if hit == PAUSE_HIT:
+            return (RESUME_TIP if self._paused else PAUSE_TIP), self._pause_rect()
+        if hit == 0:
             for grip in self._grip_rects():
                 if grip.contains(pos):
                     return MOVE_TIP, grip
@@ -340,7 +370,7 @@ class MonitorRegionSelector(QWidget):
         self._update_shape()
 
     def _hit_test(self, pos: QPoint) -> int:
-        """游標在哪：1～8 = 邊框的八個縮放位置，0 = 移動符號，-1 = 都不是（框的中間，實際上收不到滑鼠）。"""
+        """游標在哪：1～8 = 邊框的八個縮放位置，0 = 移動符號，9 = 右上角的暫停按鈕，-1 = 都不是（框的中間，實際上收不到滑鼠）。"""
         h = self._HANDLE
         x, y = pos.x(), pos.y()
         w, ht = self.width(), self.height()
@@ -364,6 +394,8 @@ class MonitorRegionSelector(QWidget):
             return 7
         if bottom:
             return 8
+        if self._pause_rect().contains(pos):
+            return PAUSE_HIT  # 「拖框的中央」模式裡，按鈕也優先於「中央整片都是移動」
         if self._drag_mode == DRAG_CENTER:
             return 0  # 框的中央整片都是移動
         if any(grip.contains(pos) for grip in self._grip_rects()):
@@ -383,6 +415,7 @@ class MonitorRegionSelector(QWidget):
             6: Qt.CursorShape.SizeHorCursor,
             7: Qt.CursorShape.SizeVerCursor,
             8: Qt.CursorShape.SizeVerCursor,
+            PAUSE_HIT: Qt.CursorShape.PointingHandCursor,
         }
         self.setCursor(cursors[d])
 
@@ -393,6 +426,10 @@ class MonitorRegionSelector(QWidget):
         direction = self._hit_test(event.position().toPoint())
         if direction < 0:
             return  # 框的中間不處理（它本來就收不到滑鼠，這裡只是保險）
+        if direction == PAUSE_HIT:
+            self._pause_pressed = True  # 按一下的動作等放開時才算（放開時游標已經移到別處就取消）
+            self._touch()
+            return
         self._dragging = True
         self._settled = True  # 使用者開始動框了，不要再自動校正位置
         self._touch()
@@ -441,6 +478,11 @@ class MonitorRegionSelector(QWidget):
             self.region_changed.emit(physical)
 
     def mouseReleaseEvent(self, event) -> None:
+        if self._pause_pressed:
+            self._pause_pressed = False
+            if event.button() == Qt.MouseButton.LeftButton and self._pause_rect().contains(event.position().toPoint()):
+                self._toggle_pause()
+            return
         if not self._dragging:
             return
         self._dragging = False
@@ -455,9 +497,18 @@ class MonitorRegionSelector(QWidget):
         if not self._cursor_inside():
             self._arm_idle()
 
+    def _toggle_pause(self) -> None:
+        self.set_paused(not self._paused)
+        self.pause_toggled.emit(self._paused)
+
     def mouseDoubleClickEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.stop_requested.emit()
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._hit_test(event.position().toPoint()) == PAUSE_HIT:
+            # 連按兩下暫停按鈕 = 暫停再繼續（兩次單擊），不能被當成「雙擊停止即時監控」；雙擊事件取代了第二次的按下
+            self._pause_pressed = True
+            return
+        self.stop_requested.emit()
 
     # --------------------------------------------------------- paint
     def _set_pulse(self, value) -> None:
@@ -480,7 +531,10 @@ class MonitorRegionSelector(QWidget):
         pulse = 0.5 + 0.5 * (1.0 - abs(1.0 - 2.0 * self._pulse_t))
         border = QColor(self._accent)
         border.setAlpha(int(200 + 45 * pulse))
-        painter.setPen(QPen(border, 1.6 + 0.6 * pulse))
+        frame_pen = QPen(border, 1.6 + 0.6 * pulse)
+        if self._paused:
+            frame_pen.setStyle(Qt.PenStyle.DashLine)  # 暫停中：虛線，一眼看得出沒在翻譯（按鈕只在游標進框時才畫出來）
+        painter.setPen(frame_pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(self.rect().adjusted(1, 1, -2, -2))
 
@@ -497,9 +551,11 @@ class MonitorRegionSelector(QWidget):
         ):
             painter.drawRoundedRect(cx - 3, cy - 3, 6, 6, 2, 2)
 
-        if self._grips_visible and self._drag_mode == DRAG_GRIPS:
-            for grip in self._grip_rects():
-                self._paint_grip(painter, grip)
+        if self._grips_visible:
+            if self._drag_mode == DRAG_GRIPS:
+                for grip in self._grip_rects():
+                    self._paint_grip(painter, grip)
+            self._paint_pause_button(painter, self._pause_rect())  # 兩種移動方式都要有，它不是移動符號
 
     def _paint_grip(self, painter: QPainter, grip: QRect) -> None:
         """移動符號：主題色的小方塊，中間一個四個方向的箭頭（按住它拖曳來移動整個框）。"""
@@ -519,3 +575,26 @@ class MonitorRegionSelector(QWidget):
             tx, ty = cx + sx * reach, cy + sy * reach
             painter.drawLine(tx, ty, tx - sx * tip + sy * tip, ty - sy * tip + sx * tip)
             painter.drawLine(tx, ty, tx - sx * tip - sy * tip, ty - sy * tip - sx * tip)
+
+    def _paint_pause_button(self, painter: QPainter, button: QRect) -> None:
+        """暫停按鈕：和移動符號同樣的主題色小方塊；翻譯中畫「暫停」（兩條直線），暫停中畫「繼續」（三角形）。"""
+        chip = QColor(self._accent)
+        chip.setAlpha(225)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(chip)
+        painter.drawRoundedRect(button, 5, 5)
+        white = QColor(255, 255, 255, 245)
+        cx, cy = button.center().x() + 0.5, button.center().y() + 0.5
+        if self._paused:
+            half = GRIP / 2 - 5
+            triangle = QPolygonF([QPointF(cx - half * 0.7, cy - half), QPointF(cx - half * 0.7, cy + half), QPointF(cx + half, cy)])
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(white)
+            painter.drawPolygon(triangle)
+        else:
+            pen = QPen(white, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            reach, gap = GRIP / 2 - 5, 2.6
+            painter.drawLine(QPointF(cx - gap, cy - reach), QPointF(cx - gap, cy + reach))
+            painter.drawLine(QPointF(cx + gap, cy - reach), QPointF(cx + gap, cy + reach))

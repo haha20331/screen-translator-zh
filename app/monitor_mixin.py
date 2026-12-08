@@ -7,6 +7,7 @@ import time
 # 通过 app.application 命名空间解析 is_window_capturable，使测试对该符号的 monkeypatch 仍然生效。
 from app import application as _application
 from app.logger import get_logger
+from app.monitor_pause_mixin import PAUSED_SCAN_MS
 from utils.stability import (
     MAX_NO_TEXT_SECONDS,
     RECOMMENDED_FAST_ROUNDS,
@@ -55,6 +56,7 @@ class MonitorMixin:
         if not bool(self.config.get("monitor.enabled", True)):
             self.set_status("即時監控已在設定中關閉")
             return
+        self._monitor_paused = False
         self._monitor_request = {
             "mode": self._last_capture.mode,
             "bbox": tuple(self._last_capture.bbox),
@@ -90,6 +92,7 @@ class MonitorMixin:
         if not self._monitor_active:
             return
         self._monitor_active = False
+        self._monitor_paused = False
         self._transcript_end("stop")
         self._transcript_note_monitor(started=False)
         self._reset_translation_context()
@@ -174,7 +177,9 @@ class MonitorMixin:
             or self._monitor_idle_hash == frame_hash
             or self._translation_busy()
         )
-        if self._monitor_frame_hash and self._monitor_frame_hash == frame_hash and settled and not pending:
+        unchanged = bool(self._monitor_frame_hash) and self._monitor_frame_hash == frame_hash
+        # 暫停中只看「畫面有沒有變」：沒變，文字就不可能變，不必辨識
+        if unchanged and (self._monitor_paused or (settled and not pending)):
             self._monitor_schedule_next()
             return
         self._monitor_frame_hash = frame_hash
@@ -200,6 +205,10 @@ class MonitorMixin:
     def _refresh_monitor(self) -> None:
         """「重新整理」：監控中就忘掉目前顯示的內容，立刻重新辨識、翻譯、顯示。"""
         if not self._monitor_active:
+            return
+        if self._monitor_paused:
+            # 暫停中不翻譯：重新整理會忘掉顯示中的內容並重新翻譯，等於偷偷繼續了，所以不做
+            self.set_status("已暫停翻譯，請先按監視框右上角的按鈕繼續")
             return
         if self._monitor_stabilizer is not None:
             self._monitor_stabilizer.reset()
@@ -235,14 +244,14 @@ class MonitorMixin:
         return int(remaining * 1000) + 20 if remaining > 0 else 0
 
     def _monitor_schedule_next(self) -> None:
-        """排下一輪：不等，下一輪馬上開始（沒有辨識間隔設定，所有情況都是 10 ms）。
+        """排下一輪：不等，下一輪馬上開始（沒有辨識間隔設定，所有情況都是 10 ms）；暫停翻譯中改成每秒一次（PAUSED_SCAN_MS）。
 
         實測單開 OCR、每輪之間的 100 ms 暫停拿掉，字幕出現到被認出來少 40～60 ms（experiments/OCR_SPEED.md 1.1）。
         代價：畫面沒變時也是不停地截圖、算指紋（字幕條約 0.3 個核心），詳見 docs/PLAN.md「辨識間隔移除」。"""
         if not self._monitor_active:
             return
         self._monitor_timer.stop()
-        self._monitor_timer.start(10)
+        self._monitor_timer.start(PAUSED_SCAN_MS if self._monitor_paused else 10)
 
     def _forget_displayed_translations(self) -> None:
         """忘掉畫面上已顯示的譯文與上下文，下一輪重新辨識、重新翻譯。
@@ -286,20 +295,25 @@ class MonitorMixin:
         self._no_text_timer.stop()
         self._transcript_text_back()
 
-    def _close_translation_after_no_text(self) -> None:
-        if not self._monitor_active or self._shutting_down:
-            return
-        self._transcript_end("gone")
+    def _drop_displayed_translation(self, transcript_reason: str) -> None:
+        """關掉畫面上的譯文，並忘掉它：結束這一筆輸出、排著的與正在翻的都放棄、穩定化也重來。
+
+        忘掉之後，同一句字幕再出現才會重新顯示（而不是被當成「已顯示過」）。"""
+        self._transcript_end(transcript_reason)
         self._cancel_translation_jobs()  # 字幕已經消失一陣子了：還沒翻完的那句不必再顯示
         if self.overlay_manager is not None:
             self.overlay_manager.clear_all()
             self._sync_overlay_state(False)
-        # 忘掉目前顯示的內容：同一句字幕之後再出現，才會重新顯示（而不是被當成「已顯示過」）
         if self._monitor_stabilizer is not None:
             self._monitor_stabilizer.reset()
         self._monitor_signature = ""
         self._monitor_known = {}
-        self.set_status("監控中：畫面沒有字幕，已關閉譯文")
+
+    def _close_translation_after_no_text(self) -> None:
+        if not self._monitor_active or self._shutting_down:
+            return
+        self._drop_displayed_translation("gone")
+        self.set_status("暫停中：畫面沒有字幕，已關閉譯文" if self._monitor_paused else "監控中：畫面沒有字幕，已關閉譯文")
 
     def _monitor_drag_mode(self) -> str:
         return str(self.config.get("monitor.drag_mode", "grips"))
@@ -321,6 +335,7 @@ class MonitorMixin:
         selector.region_changed.connect(self._on_monitor_region_changed)
         selector.region_committed.connect(self._on_monitor_region_committed)
         selector.stop_requested.connect(self.stop_monitor)
+        selector.pause_toggled.connect(self._on_monitor_pause_toggled)
         self._monitor_region_selector = selector
         selector.show()
         selector.raise_()

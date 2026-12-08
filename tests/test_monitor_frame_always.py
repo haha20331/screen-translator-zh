@@ -43,7 +43,7 @@ def test_a_frame_smaller_than_the_minimum_is_enlarged_around_its_centre():
 def test_the_minimum_is_in_logical_pixels_so_it_grows_with_the_scaling():
     box = dpi_utils.ensure_min_size((500, 400, 501, 401), TWO_MIXED, MIN_FRAME_SIZE)
 
-    assert (box[2] - box[0], box[3] - box[1]) == (96, 60)  # 150%：64 x 40 邏輯像素 = 96 x 60 物理像素
+    assert (box[2] - box[0], box[3] - box[1]) == (96, 96)  # 150%：64 x 64 邏輯像素 = 96 x 96 物理像素
 
 
 def test_a_big_enough_frame_is_left_exactly_as_it_is():
@@ -55,7 +55,7 @@ def test_an_enlarged_frame_stays_on_the_screen_it_was_dragged_on():
     far = dpi_utils.ensure_min_size((1918, 1078, 1920, 1080), ONE, MIN_FRAME_SIZE)
     second = dpi_utils.ensure_min_size((3800, 500, 3801, 501), TWO_MIXED, MIN_FRAME_SIZE)
 
-    assert corner == (0, 0, 64, 40) and far == (1856, 1040, 1920, 1080)
+    assert corner == (0, 0, 64, 64) and far == (1856, 1016, 1920, 1080)
     assert second[0] >= 1920 and second[2] <= 3840  # 在副螢幕上拉的，放大後還在副螢幕
 
 

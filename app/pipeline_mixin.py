@@ -82,7 +82,8 @@ class PipelineMixin:
                 config=config_snapshot,
                 gate=self._monitor_stabilizer.observe if self._monitor_active and self._monitor_stabilizer else None,
                 vertical=self._text_vertical,
-                defer_translation=self._decoupled_enabled(),
+                # 暫停翻譯中只辨識、不翻譯（辨識與翻譯串在一起的設定也一樣），文字改變了由 _on_translation_job 處理
+                defer_translation=self._decoupled_enabled() or self._monitor_paused,
             )
             self.worker.job.connect(self._on_translation_job)
             self.worker.status.connect(self._on_worker_status)
@@ -107,6 +108,8 @@ class PipelineMixin:
             or (signal_sender is not None and signal_sender is not self.worker)
         ):
             return
+        if self._monitor_paused:
+            return  # 暫停中每秒辨識一次：狀態列不要一直被「正在識別...」蓋掉「已暫停」
         self.set_status(text)
         if not self._monitor_active:
             self.floating_status.set_text(text)
@@ -125,7 +128,7 @@ class PipelineMixin:
                 self._monitor_no_text = True
                 self._monitor_idle_hash = self._monitor_frame_hash
                 self._arm_no_text_timer()
-                self.set_status("監控中：當前畫面沒有可翻譯的文字")
+                self.set_status("暫停中：當前畫面沒有可翻譯的文字" if self._monitor_paused else "監控中：當前畫面沒有可翻譯的文字")
             else:
                 self._pipeline_error = message
                 self.set_status(f"監控出錯：{message}")
@@ -242,6 +245,10 @@ class PipelineMixin:
             else:
                 # 畫面上的字幕就是已經顯示的那句：還在翻、或排著隊的別句（中途閃過的字幕）都作廢
                 self._cancel_translation_jobs()
+            return
+        if self._monitor_active and self._monitor_paused:
+            # 暫停前就翻好、還在事件佇列裡的結果：暫停了就不顯示（辨識的那一側也不算失敗）
+            self._pipeline_succeeded = True
             return
         regions: list[TextRegion] = payload["regions"]
         recognized_count = int(payload.get("recognized_count", len(regions)))
