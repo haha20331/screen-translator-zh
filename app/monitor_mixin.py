@@ -237,8 +237,8 @@ class MonitorMixin:
     def _monitor_schedule_next(self) -> None:
         """排下一輪：不等，下一輪馬上開始（沒有辨識間隔設定，所有情況都是 10 ms）。
 
-        實測單開 OCR、每輪之間的 100 ms 暫停拿掉，字幕出現到被認出來少 40～60 ms（OCR_SPEED.md 1.1）。
-        代價：畫面沒變時也是不停地截圖、算指紋（字幕條約 0.3 個核心），詳見 PLAN.md「辨識間隔移除」。"""
+        實測單開 OCR、每輪之間的 100 ms 暫停拿掉，字幕出現到被認出來少 40～60 ms（experiments/OCR_SPEED.md 1.1）。
+        代價：畫面沒變時也是不停地截圖、算指紋（字幕條約 0.3 個核心），詳見 docs/PLAN.md「辨識間隔移除」。"""
         if not self._monitor_active:
             return
         self._monitor_timer.stop()

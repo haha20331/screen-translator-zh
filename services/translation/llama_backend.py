@@ -120,7 +120,7 @@ def gpu_unavailable_reason() -> str:
     directory = library_dir()
     if kind == KIND_VULKAN or (directory is not None and (directory / "ggml-vulkan.dll").exists()):
         return "GPU 版 llama.cpp 載入了，但找不到可以運算的 GPU（顯示卡驅動程式不支援 Vulkan，或太舊）"
-    return "目前安裝的 llama.cpp 是 CPU 版，不能使用 GPU（要改裝 Vulkan 版，見 requirements-vulkan.txt）"
+    return "目前安裝的 llama.cpp 是 CPU 版，不能使用 GPU（要改裝 Vulkan 版，見 requirements/requirements-vulkan.txt）"
 
 
 select_library()

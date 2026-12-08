@@ -367,7 +367,7 @@ def test_a_poisoned_cache_entry_with_the_original_prepended_is_ignored(tmp_path)
 def test_defaults_are_context_on_with_two_sentences_and_lyrics_off():
     translation = DEFAULTS["translation"]
 
-    assert translation["use_context"] is True  # 盲測對照：關掉上下文譯文品質下降（PROMPT_TUNING.md）
+    assert translation["use_context"] is True  # 盲測對照：關掉上下文譯文品質下降（experiments/PROMPT_TUNING.md）
     assert translation["context_size"] == 2
     assert translation["lyrics_mode"] is False
 

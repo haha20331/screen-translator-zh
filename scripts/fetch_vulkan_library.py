@@ -1,4 +1,4 @@
-"""準備打包版的兩套 llama.cpp 函式庫（CPU 版與 GPU 版），放進 ``build\\cpu_lib\\`` 與 ``build\\vulkan_lib\\``（見 PACKAGING.md）。
+"""準備打包版的兩套 llama.cpp 函式庫（CPU 版與 GPU 版），放進 ``build\\cpu_lib\\`` 與 ``build\\vulkan_lib\\``（見 docs/PACKAGING.md）。
 
 程式啟動時依這台電腦有沒有 Vulkan 選一套（``services/translation/llama_backend.select_library``），
 所以使用者在設定頁切換 CPU／GPU 不必重裝、也不必重新啟動。
@@ -127,7 +127,7 @@ def check_bindings(wheel: Path, package_dir: Path) -> None:
                 continue
             local = package_dir / member[len("llama_cpp/"):]
             if not local.is_file() or hashlib.sha256(local.read_bytes()).digest() != hashlib.sha256(archive.read(member)).digest():
-                raise FetchError(f"建置環境的 {member} 與 wheel 裡的不同：DLL 與 Python 繫結對不上會當掉。請重裝 requirements-core.txt。")
+                raise FetchError(f"建置環境的 {member} 與 wheel 裡的不同：DLL 與 Python 繫結對不上會當掉。請重裝 requirements/requirements-core.txt。")
 
 
 def check_installed(wheel: Path, version: str | None = None, package_dir: Path | None = None) -> None:
@@ -135,7 +135,7 @@ def check_installed(wheel: Path, version: str | None = None, package_dir: Path |
     if version != WHEEL_VERSION:
         raise FetchError(
             f"建置環境的 llama-cpp-python 是 {version}，要和 GPU 版的 {WHEEL_VERSION} 相同（DLL 與 Python 繫結必須同版）。"
-            f"請執行：python -m pip install -r requirements-core.txt"
+            f"請執行：python -m pip install -r requirements/requirements-core.txt"
         )
     if package_dir is None:
         import importlib.util

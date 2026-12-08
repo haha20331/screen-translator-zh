@@ -53,7 +53,7 @@ Windows 端目前沒有安裝 Python，請先安裝 Python 3.12（<https://www.p
 cd D:\ocr
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-core.txt
+python -m pip install -r requirements/requirements-core.txt
 python main.py
 ```
 
@@ -67,7 +67,7 @@ python main.py
 | `Ctrl+Shift+R` | 對上次的區域重新辨識翻譯 |
 | `Ctrl+Shift+F` / `Ctrl+Shift+W` | 全螢幕 / 視窗擷取 |
 
-目前狀態：OCR 是 RapidOCR（離線），翻譯是離線的 Qwen2.5（llama.cpp，預設 3B，輸出繁體中文）；顯示過的字幕會依日期附加寫進 txt（`%LOCALAPPDATA%\ScreenTranslator\output\`，設定 → 一般 →「文字輸出」可改位置）。**常駐框、打包等尚未完成**（見 `PLAN.md` 里程碑）。
+目前狀態：OCR 是 RapidOCR（離線），翻譯是離線的 Qwen2.5（llama.cpp，預設 3B，輸出繁體中文）；顯示過的字幕會依日期附加寫進 txt（`%LOCALAPPDATA%\ScreenTranslator\output\`，設定 → 一般 →「文字輸出」可改位置）。**常駐框、打包等尚未完成**（見 `docs/PLAN.md` 里程碑）。
 
 首次啟動會在背景載入翻譯模型（3B 約 2 GB，約 10 秒）；模型放在 `D:\ocr\models\translation\`（見下一節）。
 
@@ -80,7 +80,7 @@ python main.py
 Windows（PowerShell，在專案的 `.venv` 裡）：
 
 ```powershell
-python -m pip install -r requirements-core.txt        # 含 llama-cpp-python（預編譯的 CPU wheel，不需要編譯器）
+python -m pip install -r requirements/requirements-core.txt        # 含 llama-cpp-python（預編譯的 CPU wheel，不需要編譯器）
 python -m pip install huggingface_hub
 python scripts\fetch_translation_models.py            # 不帶參數：3B 加 1.5B
 python scripts\fetch_translation_models.py --model qwen2.5-7b-instruct-gguf-q4_k_m   # 另外取得其他模型
@@ -107,18 +107,18 @@ python scripts/fetch_translation_models.py
 | `qwen2.5-0.5b-instruct-gguf-q8_0` | 最小最快，日文品質差，只適合當速度參考 | 約 0.7 GB |
 | `qwen2.5-7b-instruct-gguf-q4_k_m` | 有獨立顯示卡（可用顯示卡記憶體至少 5.5 GB）時 `auto` 優先使用；CPU 或內顯上每句 1 秒以上、要約 7 GB 記憶體 | 約 4.7 GB |
 
-在設定 → 翻譯 →「離線翻譯模型」選模型（預設 `auto`：有獨立顯示卡且放了 7B 用 7B，否則用 3B，沒有 3B 用 1.5B）。換模型比較速度與品質：`python scripts/compare_translation_models.py --reps 3`（結果見 `MODEL_COMPARISON.md`）。
+在設定 → 翻譯 →「離線翻譯模型」選模型（預設 `auto`：有獨立顯示卡且放了 7B 用 7B，否則用 3B，沒有 3B 用 1.5B）。換模型比較速度與品質：`python scripts/compare_translation_models.py --reps 3`（結果見 `experiments/MODEL_COMPARISON.md`）。
 舊的 `*-ct2-int8`、`nllb-*` 資料夾已不再使用，可以刪除。
 
 ## 用 GPU 加速（選用，Windows）
 
-預設安裝的是 CPU 版 llama-cpp-python（`requirements-core.txt` 釘 0.3.33）。**注意：官方的 CPU wheel 0.3.33 的 `ggml-cpu.dll` 含 AVX-512 指令，在沒有 AVX-512 的 CPU（多數 Intel 12～14 代、AMD Zen4 以前）載入模型會「非法指令」（0xC000001D）當掉**；安裝版不受影響（它用 Vulkan wheel 的 AVX2 版核心）。開發環境遇到這個問題有兩個辦法：改裝下面的 Vulkan 版（有 Vulkan 載入器的電腦才載得進），或先執行 `python scripts/fetch_vulkan_library.py` 再設環境變數 `LLAMA_CPP_LIB_PATH=<專案>\build\cpu_lib`（安裝版的 CPU 版那一套，不需要 Vulkan）。
-安裝版同時附 CPU 版與 GPU 版（見 `PACKAGING.md`），不需要照這一節做。
+預設安裝的是 CPU 版 llama-cpp-python（`requirements/requirements-core.txt` 釘 0.3.33）。**注意：官方的 CPU wheel 0.3.33 的 `ggml-cpu.dll` 含 AVX-512 指令，在沒有 AVX-512 的 CPU（多數 Intel 12～14 代、AMD Zen4 以前）載入模型會「非法指令」（0xC000001D）當掉**；安裝版不受影響（它用 Vulkan wheel 的 AVX2 版核心）。開發環境遇到這個問題有兩個辦法：改裝下面的 Vulkan 版（有 Vulkan 載入器的電腦才載得進），或先執行 `python scripts/fetch_vulkan_library.py` 再設環境變數 `LLAMA_CPP_LIB_PATH=<專案>\build\cpu_lib`（安裝版的 CPU 版那一套，不需要 Vulkan）。
+安裝版同時附 CPU 版與 GPU 版（見 `docs/PACKAGING.md`），不需要照這一節做。
 內顯（例如 Intel Iris Xe）或獨立顯示卡可以改裝 Vulkan 版，不需要編譯器：
 
 ```powershell
-python -m pip install -r requirements-core.txt
-python -m pip install -r requirements-vulkan.txt      # 換成 Vulkan 版；換回 CPU 版的指令寫在這個檔案的開頭
+python -m pip install -r requirements/requirements-core.txt
+python -m pip install -r requirements/requirements-vulkan.txt      # 換成 Vulkan 版；換回 CPU 版的指令寫在這個檔案的開頭
 ```
 
 裝好後，設定 → 翻譯 →「運算裝置」下拉選單會列出這台電腦的每一顆 GPU（型號、獨立顯示卡或內顯、顯示卡記憶體），可以選：**自動**（預設：有可用的 GPU 就用，有獨立顯示卡用獨立顯示卡，沒有才用內顯）、**只用 CPU**，或**指定某一顆 GPU**（模型只放在那顆上）。按「重新偵測」會重新查一次。這台電腦有、但目前安裝的 llama.cpp 用不到的顯示卡（預設的 CPU 版、驅動程式不支援 Vulkan）也會列出來，標灰色並寫明原因。GPU 載入失敗（顯示卡記憶體不足）時自動退回 CPU。
@@ -147,4 +147,4 @@ python scripts/translate_benchmark.py --images val_data
 
 ## 打包成安裝程式
 
-用 `scripts/build_installer.ps1` 建置 Windows 安裝程式（PyInstaller 資料夾式＋Inno Setup 7；翻譯模型不在安裝程式裡，安裝時依勾選下載並驗證 SHA-256）。需要的工具、命令、測試方式與已知限制見 [PACKAGING.md](PACKAGING.md)。提示詞調整的做法與數字見 [PROMPT_TUNING.md](PROMPT_TUNING.md)。
+用 `scripts/build_installer.ps1` 建置 Windows 安裝程式（PyInstaller 資料夾式＋Inno Setup 7；翻譯模型不在安裝程式裡，安裝時依勾選下載並驗證 SHA-256）。需要的工具、命令、測試方式與已知限制見 [PACKAGING.md](PACKAGING.md)。提示詞調整的做法與數字見 [PROMPT_TUNING.md](../experiments/PROMPT_TUNING.md)。

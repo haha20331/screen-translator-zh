@@ -1,12 +1,12 @@
 """離線翻譯：Qwen2.5-Instruct（llama.cpp，GGUF）把英文、日文翻成繁體中文，不連網。
 
-為什麼用指令模型而不是專用翻譯模型（評估結果見 PLAN.md 4.5）：
+為什麼用指令模型而不是專用翻譯模型（評估結果見 docs/PLAN.md 4.5）：
 - ``Helsinki-NLP/opus-mt-ja-zh`` 並不存在；經英文轉譯（ja→en→zh）會產生幻覺。
 - NLLB-200（600M / 1.3B）對字幕、遊戲對白這類短句常誤譯，詞表缺字還會輸出 ``⁇``，已不再使用。
 - Qwen2.5-Instruct 加上示範（few-shot）後穩定且自然。
 
 引擎是 llama.cpp（``llama_backend.py``）：CPU 上每句約 0.4 秒（1.5B Q8_0）、0.55 秒（3B Q4_K_M），
-比先前的 CTranslate2 快 2～3 倍，品質沒有明顯差異（見 PLAN.md 9.2.7），所以只留這一個引擎。模型有大小之分
+比先前的 CTranslate2 快 2～3 倍，品質沒有明顯差異（見 docs/PLAN.md 9.2.7），所以只留這一個引擎。模型有大小之分
 （1.5B／3B／4B／7B，見 ``OFFLINE_MODELS``），``model_name`` 設成其中一個；預設 ``auto``：有獨立顯示卡（可用顯示卡記憶體
 至少 5.5 GB）且放了 7B 就用 7B，否則用 3B Q4_K_M（真實字幕上和 7B 差不多，只要一半的時間與記憶體），沒有下載 3B 時退回 1.5B Q8_0
 （Apache-2.0，可以隨程式散布；3B 是 Qwen Research License，只能請使用者自己下載）。
@@ -169,7 +169,7 @@ _LYRICS_SHOTS: dict[str, list[tuple[str, str]]] = {
 
 # ----------------------------------------------------------------------------- 兩種提示詞風格
 # 中文版：系統提示詞與每句使用者輪（「翻譯這句日文：」）都用中文，示範同英文版。Qwen2.5 是以中文為主的模型，
-# 盲測（PROMPT_TUNING.md）：3B 比英文版好（歌詞 62:31 與 55:28，通順度 +0.4～0.6、保真度 +0.15～0.3），台詞持平；
+# 盲測（experiments/PROMPT_TUNING.md）：3B 比英文版好（歌詞 62:31 與 55:28，通順度 +0.4～0.6、保真度 +0.15～0.3），台詞持平；
 # Qwen3（盲測用的是 1.7B）的台詞反而變差、歌詞稍好，整體沒有差別，所以 Qwen3 維持英文版。
 _ZH_SKIP_RULE = (
     f" 如果文字只有音效、擬聲詞、笑聲、嘆息、尖叫這類沒有意義的聲音（例如 ドン、ガシャーン、ワンワン、ははは、Boom、Woof、Haha），"
@@ -317,7 +317,7 @@ class OfflineTranslator(ChineseTargetTranslator):
         if importlib.util.find_spec("opencc") is None:
             return "離線翻譯依賴不可用：請安裝 opencc（pip install opencc）"
         if not llama_backend.available():
-            return "離線翻譯依賴不可用：請安裝 llama-cpp-python（python -m pip install -r requirements-core.txt）"
+            return "離線翻譯依賴不可用：請安裝 llama-cpp-python（python -m pip install -r requirements/requirements-core.txt）"
         return None
 
     # ------------------------------------------------------------- 模型選擇

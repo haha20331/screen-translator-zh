@@ -1,6 +1,6 @@
 # OCR 與監控速度實驗紀錄（2026-11-26）
 
-起因：使用者問「加速 OCR 運算，可以開多個 OCR 錯開時間偵測？或有什麼其他加速的想法」。本文記錄當時量到的數字、做了什麼、沒做什麼，以及這些數字的限制。做法與決策摘要在 [PLAN.md](PLAN.md)（9.x 表格最後兩列）。
+起因：使用者問「加速 OCR 運算，可以開多個 OCR 錯開時間偵測？或有什麼其他加速的想法」。本文記錄當時量到的數字、做了什麼、沒做什麼，以及這些數字的限制。做法與決策摘要在 [PLAN.md](../docs/PLAN.md)（9.x 表格最後兩列）。
 
 ## 0. 環境與讀法
 
@@ -116,7 +116,7 @@
 
 ## 4. 辨識與翻譯分開進行：端對端實測
 
-設定 → 翻譯 →「辨識與翻譯分開進行」（`translation.decouple_ocr`，**預設開**（2026-11-27 起；原本預設關），只對即時監控有效）。做法見 PLAN.md；重點：辨識一直看畫面，確認有新字幕就交給翻譯排隊；翻譯同一時間只一筆，只保留最新一筆；翻到一半字幕又換了，舊的那句在下一個詞就中止（llama.cpp `stopping_criteria`），翻完才發現過時的結果不顯示。新增單元測試 49 項：排程、穩定器與可中斷的離線翻譯 18（`tests/test_translation_scheduler.py`）、worker／控制器／設定頁開關 22（`tests/test_decoupled_translation.py`）、自適應放大 9（`tests/test_rapidocr_ocr.py`）。
+設定 → 翻譯 →「辨識與翻譯分開進行」（`translation.decouple_ocr`，**預設開**（2026-11-27 起；原本預設關），只對即時監控有效）。做法見 docs/PLAN.md；重點：辨識一直看畫面，確認有新字幕就交給翻譯排隊；翻譯同一時間只一筆，只保留最新一筆；翻到一半字幕又換了，舊的那句在下一個詞就中止（llama.cpp `stopping_criteria`），翻完才發現過時的結果不顯示。新增單元測試 49 項：排程、穩定器與可中斷的離線翻譯 18（`tests/test_translation_scheduler.py`）、worker／控制器／設定頁開關 22（`tests/test_decoupled_translation.py`）、自適應放大 9（`tests/test_rapidocr_ocr.py`）。
 
 ### 4.1 實測方法
 

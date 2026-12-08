@@ -2,7 +2,7 @@
 
 ## Development
 
-Use Python 3.12 on Windows, create a virtual environment, then install `requirements.txt`.
+Use Python 3.12 on Windows, create a virtual environment, then install `requirements/requirements.txt`.
 Run `python -m pytest tests -q` before opening a pull request.
 
 ## Pull requests

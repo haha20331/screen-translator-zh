@@ -56,7 +56,7 @@
 
 上面的表只量「翻譯」；這一節量使用者實際等的時間：一張字幕圖交給管線，經過縮放、OCR、合併、翻譯到拿到譯文（不含畫譯文面板）。
 
-- **環境：** 同一台電腦（i7-13700H，只有 Intel Iris Xe 內顯），6 個執行緒，兩種 llama-cpp-python：**CPU 版 0.3.36**（`requirements-core.txt`）與 **Vulkan 版 0.3.33**（`requirements-vulkan.txt`，載入時 `gpu_layers = -1`，整個模型放在內顯）。Vulkan 的預編譯版目前最新只到 0.3.33。
+- **環境：** 同一台電腦（i7-13700H，只有 Intel Iris Xe 內顯），6 個執行緒，兩種 llama-cpp-python：**CPU 版 0.3.36**（`requirements/requirements-core.txt`）與 **Vulkan 版 0.3.33**（`requirements/requirements-vulkan.txt`，載入時 `gpu_layers = -1`，整個模型放在內顯）。Vulkan 的預編譯版目前最新只到 0.3.33。
 - **測試圖片：36 張**：腳本自己產生的 31 張字幕圖（日文歌詞 11、日文一般 10、英文 10；Meiryo／Segoe UI 字型，字級 26／32／40，淺色、深色、影片感漸層加雜訊三種背景）加上 5 張真實字幕截圖。測試圖片沒有一張辨識不到文字。
 - **方法：** 每張圖跑一次真實的管線（`PipelineTask.run`），先整批跑一輪不計時（OCR 與模型的第一次使用成本），再計時兩輪，每張取中位數，表裡是 36 張的中位數；每個組合用獨立的行程跑兩次、CPU 版與 GPU 版交替執行，表裡取兩次的中位數；翻譯快取關閉；上下文與歌詞模式關閉，擋外文與擬聲詞略過開啟（預設）。毫秒。
 - **重現：** `python scripts/benchmark_pipeline.py --model <名稱> --gpu-layers 0|-1 --label cpu|vulkan --images val_data --out 結果.json`，再用 `--merge` 彙整（CPU 版與 Vulkan 版要在各自的虛擬環境裡跑）。
@@ -119,7 +119,7 @@
 - 本次（2026-10-15，同一批、同一台電腦；電腦當時比較忙，絕對值比 10 月 14 日高約 30%，請看比例）每句約：0.5B 0.15 秒、1.5B Q4_K_M 0.31 秒、1.5B Q8_0 0.44 秒、**Qwen3 1.7B Q8_0 0.60 秒**、**3B 0.73 秒**、**Qwen3 4B 1.04 秒**、7B 1.31 秒（要 5～7 GB 記憶體）。
 - **Qwen3 比同級的 Qwen2.5 慢也更吃記憶體：** 1.7B Q8_0 比 1.5B Q8_0 慢約 35%（0.60 對 0.44 秒），4B Q4_K_M 比 3B 慢約 43%（1.04 對 0.73 秒）。載入後的工作集大小：Qwen3 1.7B 2.4 GB、Qwen3 4B **5.0 GB**（私有記憶體 3.8 GB），Qwen2.5 3B 3.6 GB。
 - **這份報表的耗時比舊版高約 1.5 倍，不是模型變慢了，而是舊版量錯了**：舊版把同一句連續翻 3 次取中位數，第 2、3 次提示詞完全相同，llama.cpp 直接重用快取、幾乎不用預填，等於量到「有快取」的情況。這一版整批句子輪流跑，每句的提示詞都和前一句不同，和真實的字幕一樣。
-- 3B 每句的時間約 45% 在預填（約 11 個新 token，約 250 ms）、55% 在解碼（約 7 個 token，每個約 60 ms，已接近這台電腦的記憶體頻寬）。試過調執行緒數（4～20）、flash attention、Q4_0 與 Q3_K_M 量化，都沒有比 Q4_K_M、6 執行緒更快（見 PLAN.md 9.2.10），所以沒有再調。
+- 3B 每句的時間約 45% 在預填（約 11 個新 token，約 250 ms）、55% 在解碼（約 7 個 token，每個約 60 ms，已接近這台電腦的記憶體頻寬）。試過調執行緒數（4～20）、flash attention、Q4_0 與 Q3_K_M 量化，都沒有比 Q4_K_M、6 執行緒更快（見 docs/PLAN.md 9.2.10），所以沒有再調。
 - 平均進模型次數現在是 1.00～1.05：生成時就擋掉外文與亂碼，不再需要為了夾雜外文而重翻（舊版 3B 1.14 次、7B 1.12 次）。7B 偶爾還是有一句要重翻，那一句要 4 秒以上。
 
 **品質（逐句讀的印象）**
@@ -140,14 +140,14 @@
 - **Qwen3 4B 不建議**：比 Qwen2.5 3B 慢 43%、多用 1.4 GB 記憶體，真實字幕上卻沒有比較準。只有在「一定要可散布的較大模型」時才有意義。
 - **只有內顯、模型要 1.5～3B 這一級**：不考慮散布就用 Qwen2.5 3B（品質與速度最平衡）；要可散布就用 Qwen3 1.7B Q8_0；想最快用 1.5B Q4_K_M。
 - **7B** 建議只在有獨立顯示卡時使用（CPU 或內顯上每句 1 秒以上、要 7 GB 記憶體）。
-- **內顯（Vulkan 版）** 不會讓翻譯變快（見上一節），只有 CPU 用量變少；只在想讓影片或其他程式不被搶 CPU 時才值得裝 `requirements-vulkan.txt`。
+- **內顯（Vulkan 版）** 不會讓翻譯變快（見上一節），只有 CPU 用量變少；只在想讓影片或其他程式不被搶 CPU 時才值得裝 `requirements/requirements-vulkan.txt`。
 - 這份比較的限制：只有 10 句人工比較、真實字幕截圖只有 5 張、同一台電腦、當時還開著其他程式；想用自己的內容驗證，用 `scripts/compare_translation_models.py --report`（句子）或 `scripts/translate_benchmark.py --images <資料夾> --model <名稱>`（截圖），換模型前可以先在「設定 → 翻譯 → 清除翻譯快取」。
 
 ## 如何重現
 
 ```
 python scripts/fetch_translation_models.py --model qwen2.5-0.5b-instruct-gguf-q8_0 qwen2.5-1.5b-instruct-gguf-q4_k_m qwen2.5-1.5b-instruct-gguf-q8_0 qwen3-1.7b-gguf-q8_0 qwen2.5-3b-instruct-gguf-q4_k_m qwen3-4b-gguf-q4_k_m qwen2.5-7b-instruct-gguf-q4_k_m
-python scripts/compare_translation_models.py --reps 3 --report MODEL_COMPARISON.md
+python scripts/compare_translation_models.py --reps 3 --report experiments/MODEL_COMPARISON.md
 # CPU 版與 GPU 版（含 OCR）見「CPU 版與 GPU 版」一節的重現指令：scripts/benchmark_pipeline.py
 ```
 

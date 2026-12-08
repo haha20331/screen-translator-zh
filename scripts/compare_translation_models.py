@@ -13,7 +13,7 @@
     python scripts/compare_translation_models.py
     python scripts/compare_translation_models.py --models qwen2.5-1.5b-instruct-gguf-q8_0 qwen2.5-7b-instruct-gguf-q4_k_m
     python scripts/compare_translation_models.py --threads 4 6 8 --reps 3
-    python scripts/compare_translation_models.py --reps 3 --report MODEL_COMPARISON.md     # 另外存成 Markdown 報表
+    python scripts/compare_translation_models.py --reps 3 --report experiments/MODEL_COMPARISON.md     # 另外存成 Markdown 報表
 
 換模型比較時，翻譯快取是分開存的（鍵含模型名稱），本腳本也不使用快取，所以不用先清快取。
 句子是自編的（不含有版權的歌詞）；想用自己的畫面驗證，請用 ``scripts/translate_benchmark.py --model ...``。

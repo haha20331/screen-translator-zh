@@ -137,4 +137,4 @@ def test_the_pinned_urls_and_hashes_are_consistent():
 def test_the_requirements_pin_the_same_version_for_both_builds():
     root = SCRIPT.parent.parent
     for name in ("requirements-core.txt", "requirements-vulkan.txt"):
-        assert f"llama-cpp-python=={fetch.WHEEL_VERSION}" in (root / name).read_text(encoding="utf-8")
+        assert f"llama-cpp-python=={fetch.WHEEL_VERSION}" in (root / "requirements" / name).read_text(encoding="utf-8")

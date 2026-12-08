@@ -16,7 +16,7 @@ python3 -m venv "$VENV"
 
 FILTERED="$(mktemp)"
 trap 'rm -f "$FILTERED"' EXIT
-grep -v -i -E '^(pynput|winocr)([=<>~ ]|$)' "$ROOT/requirements-core.txt" > "$FILTERED"
+grep -v -i -E '^(pynput|winocr)([=<>~ ]|$)' "$ROOT/requirements/requirements-core.txt" > "$FILTERED"
 "$VENV/bin/python" -m pip install -q -r "$FILTERED" pytest ruff
 
 echo "完成。啟用：source $VENV/bin/activate"

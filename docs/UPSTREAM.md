@@ -23,7 +23,7 @@
 
 ## 後續的改寫
 
-- **已改寫**：`README.md`（繁體中文，標明程式碼來源與本分支的目的）、`installer/ScreenTranslator.iss`（新的安裝程式，安裝時下載模型）、建置腳本（`scripts/build_installer.ps1` 取代 `scripts/build_lite.ps1`）、`ScreenTranslator.spec`（資料夾式，取代單檔的 `build-lite.spec`）。細節見 `PACKAGING.md`。
+- **已改寫**：`README.md`（繁體中文，標明程式碼來源與本分支的目的）、`installer/ScreenTranslator.iss`（新的安裝程式，安裝時下載模型）、建置腳本（`scripts/build_installer.ps1` 取代 `scripts/build_lite.ps1`）、`ScreenTranslator.spec`（資料夾式，取代單檔的 `build-lite.spec`）。細節見 `docs/PACKAGING.md`。
 - **仍是上游內容**：`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`（內容和連結指向上游專案，對外散布前依實際的專案位置改寫）、`scripts/sign_release.ps1`（程式碼簽章，沒有簽章憑證所以沒用到，訊息仍是簡體）。
 
 ## 如何比對上游

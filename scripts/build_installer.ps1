@@ -3,7 +3,7 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
     [string] $Version = "0.3.0-beta",
 
-    # 建置用的 Python（乾淨的環境：requirements-core.txt + requirements-build.txt，見 PACKAGING.md）
+    # 建置用的 Python（乾淨的環境：requirements/requirements-core.txt + requirements/requirements-build.txt，見 docs/PACKAGING.md）
     [string] $BuildPython = ".venv-build\Scripts\python.exe",
     [string] $OutputDirectory = "release",
     # 測試用：把模型下載網址的主機換成本機伺服器（例如 http://127.0.0.1:8765），不用真的下載好幾 GB
@@ -44,7 +44,7 @@ $generatedDirectory = Join-Path $root "installer\generated"
 $outputPath = if ([IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory } else { Join-Path $root $OutputDirectory }
 
 if (-not (Test-Path -LiteralPath $python)) {
-    throw "找不到建置用的 Python：$python。先建立乾淨的環境：python -m venv .venv-build，再 .venv-build\Scripts\python.exe -m pip install -r requirements-core.txt -r requirements-build.txt"
+    throw "找不到建置用的 Python：$python。先建立乾淨的環境：python -m venv .venv-build，再 .venv-build\Scripts\python.exe -m pip install -r requirements/requirements-core.txt -r requirements/requirements-build.txt"
 }
 
 Push-Location $root

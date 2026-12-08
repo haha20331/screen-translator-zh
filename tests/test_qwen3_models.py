@@ -43,7 +43,7 @@ def test_qwen3_models_get_the_opening_and_qwen25_models_do_not(name):
 
 
 def test_qwen3_models_use_the_english_prompts_and_every_other_model_the_chinese_ones():
-    """盲測：中文提示詞對 Qwen2.5 3B 明顯較好，對 Qwen3 1.7B 的台詞反而較差（PROMPT_TUNING.md）。"""
+    """盲測：中文提示詞對 Qwen2.5 3B 明顯較好，對 Qwen3 1.7B 的台詞反而較差（experiments/PROMPT_TUNING.md）。"""
     assert all(prompt_style(name) == "en" for name in QWEN3)
     for other in ("qwen2.5-3b-instruct-gguf-q4_k_m", "qwen2.5-1.5b-instruct-gguf-q4_k_m", "qwen2.5-7b-instruct-gguf-q4_k_m", "custom"):
         assert prompt_style(other) == "zh"

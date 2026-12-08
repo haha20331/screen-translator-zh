@@ -30,8 +30,8 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 **2. 新增離線翻譯模型**
 
 - 用 llama.cpp 執行 Qwen2.5／Qwen3 的 GGUF 模型（1.5B 到 7B，預設 3B），翻成繁體中文並轉成台灣用語（OpenCC）；CPU 就能用，有顯示卡（含內顯）時可選用 Vulkan 版減輕 CPU 負擔。
-- 為這些小模型調整的功能：上下文（前兩句）、歌詞模式、略過擬聲詞、生成時擋掉外文、針對 Qwen2.5 的中文提示詞、譯文後處理；提示詞調整的過程與數字見 [PROMPT_TUNING.md](PROMPT_TUNING.md)。
-- 設定頁可選模型，並有「測試速度」；各模型的速度與品質比較見 [MODEL_COMPARISON.md](MODEL_COMPARISON.md)。
+- 為這些小模型調整的功能：上下文（前兩句）、歌詞模式、略過擬聲詞、生成時擋掉外文、針對 Qwen2.5 的中文提示詞、譯文後處理；提示詞調整的過程與數字見 [PROMPT_TUNING.md](experiments/PROMPT_TUNING.md)。
+- 設定頁可選模型，並有「測試速度」；各模型的速度與品質比較見 [MODEL_COMPARISON.md](experiments/MODEL_COMPARISON.md)。
 
 **3. 其他**
 
@@ -48,7 +48,7 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 | **上游程式碼** | [xuange-hu/screen-translator](https://github.com/xuange-hu/screen-translator)，MIT 授權，Copyright (c) 2026 ScreenTranslator contributors；本分支從它的 commit `e2f7865`（2026-10-10）出發，2026-10-12 匯入（本專案的 commit `8be289b` 只是原樣匯入，沒有其他修改）。保留並沿用的有：截圖與座標（mss、DPI、多螢幕）、框選與覆蓋層介面、系統匣與快捷鍵、設定介面的骨架、翻譯器的共同介面與快取、Windows OCR 引擎、測試框架 |
 | **本分支新增的程式** | `services/ocr/rapidocr_ocr.py`（RapidOCR）、`services/translation/` 下的 `offline_translator.py`、`offline_common.py`、`llama_backend.py`、`token_filter.py`、`model_names.py`、`speed_test.py`（離線翻譯）、`services/transcript*.py` 與 `app/transcript_mixin.py`（文字輸出）、`app/model_loading_mixin.py`（模型載入提示）、`utils/stability.py`（字幕穩定化）、`utils/chinese.py`（繁體與後處理）、`utils/window_affinity.py`、`ui/translation_panel.py`、`scripts/`、`installer/`、`ScreenTranslator.spec`，以及 30 多個新增的測試檔 |
 | **本分支大幅修改的上游檔案** | `ui/settings_dialog.py`、`app/monitor_mixin.py`、`app/config.py`、`app/settings_mixin.py`、`app/pipeline_mixin.py`、`app/capture_mixin.py`、`workers/translation_worker.py`、`ui/overlay_manager.py`、`ui/main_window.py`、`utils/layout_utils.py`、`utils/language_utils.py` |
-| **移除的上游部分** | 自動更新器、PaddleOCR 元件下載器、Authenticode 驗證、**所有線上翻譯服務與它們的金鑰設定**（Google、DeepL、OpenAI 相容、百度、有道、Azure、MyMemory）、上游的發佈流程與社群檔案，詳見 [UPSTREAM.md](UPSTREAM.md) |
+| **移除的上游部分** | 自動更新器、PaddleOCR 元件下載器、Authenticode 驗證、**所有線上翻譯服務與它們的金鑰設定**（Google、DeepL、OpenAI 相容、百度、有道、Azure、MyMemory）、上游的發佈流程與社群檔案，詳見 [UPSTREAM.md](docs/UPSTREAM.md) |
 | **第三方元件與模型** | PySide6、onnxruntime、RapidOCR（PP-OCR 模型）、llama.cpp、OpenCC 等；翻譯模型是 Alibaba Cloud 的 Qwen（官方 GGUF，不經轉換）。授權逐項列在 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) |
 | **開發方式** | 本分支的修改由專案作者與 Claude Code（Anthropic）協作完成，提交紀錄的 `Co-Authored-By` 有標註 |
 
@@ -90,7 +90,7 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 | Qwen3 4B | 約 2.5 GB | 比 3B 再大一點，更準但更慢 |
 | Qwen2.5 7B | 約 4.7 GB | 最準，但很慢，要約 6 GB 可用記憶體，有獨立顯示卡時才建議用 |
 
-不確定哪個適合你的電腦，到「設定 → 翻譯」按「測試速度」，會量每個已下載的模型翻一句要多久。各模型的速度與品質比較見 [MODEL_COMPARISON.md](MODEL_COMPARISON.md)。之後想補下載其他模型，重新執行安裝程式勾選即可（已經裝好的模型不會被刪）。
+不確定哪個適合你的電腦，到「設定 → 翻譯」按「測試速度」，會量每個已下載的模型翻一句要多久。各模型的速度與品質比較見 [MODEL_COMPARISON.md](experiments/MODEL_COMPARISON.md)。之後想補下載其他模型，重新執行安裝程式勾選即可（已經裝好的模型不會被刪）。
 
 **自己放模型**也可以：「設定 → 翻譯 → 模型路徑」會寫出放模型的資料夾的完整路徑（沒有任何模型時也會寫）。每個模型一個子資料夾、裡面放 `.gguf` 檔，例如安裝資料夾的 `models\translation\<模型名稱>\`；放進去後按「重新掃描」，它就會出現在「離線翻譯模型」選單的最後面（「自訂：…」）。用「選擇其他資料夾…」可以指定自己的資料夾。自訂的模型請用 Qwen 系列的 GGUF 檔，其他種類的模型可能翻不好。
 
@@ -146,10 +146,10 @@ Get-Content .\ScreenTranslator-0.3.0-beta-Setup.exe.sha256     # 兩個要完全
 
 ## 從原始碼執行、建置安裝程式
 
-- 開發環境、測試與模型下載：[DEVELOPMENT.md](DEVELOPMENT.md)。
-- 打包成安裝程式：[PACKAGING.md](PACKAGING.md)。
-- 設計與開發紀錄：[PLAN.md](PLAN.md)；提示詞調整的過程與數字：[PROMPT_TUNING.md](PROMPT_TUNING.md)；OCR 與監控速度的實驗數據：[OCR_SPEED.md](OCR_SPEED.md)。
-- 只在 CPU 上跑就夠用；有顯示卡（含內顯）時可以用 GPU 減輕 CPU 負擔。安裝版同時附 CPU 版與 GPU 版（Vulkan）的 llama.cpp，啟動時自動選（這台電腦沒有 Vulkan 就用 CPU 版）；設定 → 翻譯 →「運算裝置」可以隨時選用 CPU、自動、或指定哪一顆 GPU，不必重裝，那裡也會列出這台電腦有哪些顯示卡。從原始碼執行的話，GPU 版要自己裝，見 `requirements-vulkan.txt`。
+- 開發環境、測試與模型下載：[DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+- 打包成安裝程式：[PACKAGING.md](docs/PACKAGING.md)。
+- 設計與開發紀錄：[PLAN.md](docs/PLAN.md)；提示詞調整的過程與數字：[PROMPT_TUNING.md](experiments/PROMPT_TUNING.md)；OCR 與監控速度的實驗數據：[OCR_SPEED.md](experiments/OCR_SPEED.md)。
+- 只在 CPU 上跑就夠用；有顯示卡（含內顯）時可以用 GPU 減輕 CPU 負擔。安裝版同時附 CPU 版與 GPU 版（Vulkan）的 llama.cpp，啟動時自動選（這台電腦沒有 Vulkan 就用 CPU 版）；設定 → 翻譯 →「運算裝置」可以隨時選用 CPU、自動、或指定哪一顆 GPU，不必重裝，那裡也會列出這台電腦有哪些顯示卡。從原始碼執行的話，GPU 版要自己裝，見 `requirements/requirements-vulkan.txt`。
 
 ## 授權
 

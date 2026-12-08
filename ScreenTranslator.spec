@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller 設定：資料夾式（onedir）的 Windows 程式，供 installer/ScreenTranslator.iss 打包成安裝程式。
 
-用法見 PACKAGING.md（scripts/build_installer.ps1 會呼叫它）。選資料夾式而不是單一檔案：
+用法見 docs/PACKAGING.md（scripts/build_installer.ps1 會呼叫它）。選資料夾式而不是單一檔案：
 單一檔案每次啟動都要把幾百 MB 解壓到暫存資料夾（慢，也容易被防毒軟體攔下），資料夾式安裝後直接執行。
 模型（GGUF）不在這裡：安裝程式依使用者勾選下載，放在 ``<安裝資料夾>\\models\\translation\\<名稱>\\``。
 """
@@ -57,7 +57,7 @@ for package in (
 
 hiddenimports += collect_submodules("pynput", filter=lambda name: "._win32" in name or name.endswith("._base"))
 
-# llama.cpp 附兩套函式庫，都由 scripts/fetch_vulkan_library.py 準備好（原因與做法見它的說明與 PACKAGING.md）：
+# llama.cpp 附兩套函式庫，都由 scripts/fetch_vulkan_library.py 準備好（原因與做法見它的說明與 docs/PACKAGING.md）：
 #   llama_cpp\lib        = build\cpu_lib     CPU 版（不用建置環境裝的 CPU wheel 的 DLL：它的 ggml-cpu.dll 含 AVX-512，
 #                                              沒有 AVX-512 的 CPU 載入模型會「非法指令」當掉）
 #   llama_cpp\lib_vulkan = build\vulkan_lib  GPU 版（Vulkan）；ggml.dll 直接連結 vulkan-1.dll，只在載得進 vulkan-1.dll 的電腦用

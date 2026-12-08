@@ -1,6 +1,6 @@
 # 第三方授權
 
-本專案以 [xuange-hu/screen-translator](https://github.com/xuange-hu/screen-translator)（MIT）為基底，詳見 `UPSTREAM.md` 與 `LICENSE`。
+本專案以 [xuange-hu/screen-translator](https://github.com/xuange-hu/screen-translator)（MIT）為基底，詳見 `docs/UPSTREAM.md` 與 `LICENSE`。
 對外散布時請隨附本檔與各模型資料夾內的授權檔。授權資訊取自各套件在 PyPI 的中繼資料（2026-10-12 查詢），**尚未逐一核對各模型卡**，散布前請再確認。
 
 **安裝版**：安裝資料夾的 `licenses\` 內有隨程式打包的每個第三方套件的授權檔（由 `scripts/collect_licenses.py` 在建置時收集，`licenses\INDEX.txt` 列出套件、版本、授權與授權檔）。翻譯模型**不在安裝程式裡**：使用者在安裝時勾選後，由使用者的電腦直接從 Hugging Face 下載（固定版本、SHA-256 驗證），授權檔 `LICENSE` 與 `manifest.json` 一起放進模型資料夾。
@@ -18,7 +18,7 @@
 | winocr、winrt（Windows 執行階段的 Python 繫結） | MIT | Windows OCR 備援引擎 |
 | rapidocr | Apache-2.0 | |
 | onnxruntime | MIT | |
-| llama-cpp-python（含 llama.cpp / ggml，離線翻譯的推論引擎） | MIT | 預編譯 wheel 內含 llama.cpp 與 ggml 的動態函式庫；索引寫在 `requirements-core.txt`。安裝版另附同一版本的 GPU 版（Vulkan）DLL（`llama_cpp\lib_vulkan`，來自同一個專案的 Vulkan wheel，授權相同），不附 `vulkan-1.dll`（用電腦上顯示卡驅動程式安裝的） |
+| llama-cpp-python（含 llama.cpp / ggml，離線翻譯的推論引擎） | MIT | 預編譯 wheel 內含 llama.cpp 與 ggml 的動態函式庫；索引寫在 `requirements/requirements-core.txt`。安裝版另附同一版本的 GPU 版（Vulkan）DLL（`llama_cpp\lib_vulkan`，來自同一個專案的 Vulkan wheel，授權相同），不附 `vulkan-1.dll`（用電腦上顯示卡驅動程式安裝的） |
 | OpenCC | Apache-2.0 | 簡繁轉換與台灣用語詞典 |
 
 ## 模型
@@ -34,4 +34,4 @@
 每個模型資料夾內有 `manifest.json`（來源、版本、授權、SHA-256）與原模型的授權檔 `LICENSE`，隨程式一起散布時請保留。
 
 已**不再使用**（程式與相依套件都已移除）：CTranslate2、tokenizers，以及先前的 NLLB-200-distilled-600M（CC-BY-NC-4.0）。
-評估過但**未採用**的模型（不隨附）：NLLB-200 1.3B、Helsinki-NLP opus-mt（Apache-2.0）。（Qwen3-1.7B 在 llama.cpp 上評估過、曾列為可選用，2026-10-22 起不再提供，見 `MODEL_COMPARISON.md`；Qwen2.5-0.5B 與 1.5B 的 Q4_K_M 版也一樣。）
+評估過但**未採用**的模型（不隨附）：NLLB-200 1.3B、Helsinki-NLP opus-mt（Apache-2.0）。（Qwen3-1.7B 在 llama.cpp 上評估過、曾列為可選用，2026-10-22 起不再提供，見 `experiments/MODEL_COMPARISON.md`；Qwen2.5-0.5B 與 1.5B 的 Q4_K_M 版也一樣。）

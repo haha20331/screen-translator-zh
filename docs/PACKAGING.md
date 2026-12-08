@@ -8,7 +8,7 @@
 
 | 工具 | 說明 |
 |---|---|
-| Windows 10／11 x64、Python 3.12 | 建置用的乾淨環境：`python -m venv .venv-build`，再 `.venv-build\Scripts\python.exe -m pip install -r requirements-core.txt -r requirements-build.txt`（不要用開發用的 `.venv`：裡面有 WebEngine、測試與開發工具，會被打包進去、或讓建置變慢） |
+| Windows 10／11 x64、Python 3.12 | 建置用的乾淨環境：`python -m venv .venv-build`，再 `.venv-build\Scripts\python.exe -m pip install -r requirements/requirements-core.txt -r requirements/requirements-build.txt`（不要用開發用的 `.venv`：裡面有 WebEngine、測試與開發工具，會被打包進去、或讓建置變慢） |
 | [Inno Setup 7](https://jrsoftware.org/isdl.php) | 要 **7.x**（`[Files]` 的 `download` 旗標與 `Hash`、官方的繁體中文介面都是 7 才有）。每位使用者安裝就夠（`%LOCALAPPDATA%\Programs\Inno Setup 7`），腳本會自己找 |
 
 ## 建置
@@ -27,7 +27,7 @@
 - `llama_cpp\lib_vulkan`：GPU 版（Vulkan）。6 個 DLL（約 57 MB，安裝程式裡壓縮後約 17 MB），來自專案的 Vulkan wheel（`scripts/fetch_vulkan_library.py` 下載，固定網址與 SHA-256，不符就拒絕）。
 - `llama_cpp\lib`：CPU 版。**不是**官方 CPU wheel 的 DLL：實測 0.3.33 的 CPU wheel 的 `ggml-cpu.dll` 含 AVX-512 指令（約 7000 處 zmm 暫存器），在沒有 AVX-512 的 CPU（這台的 i7-13700H、多數 Intel 12～14 代、AMD Zen4 以前）載入模型就「非法指令」（0xC000001D）當掉。所以 CPU 版 = Vulkan wheel 的 `ggml-cpu.dll`、`ggml-base.dll`、`llama.dll`、`mtmd.dll`（只用到 AVX2 與 FMA，CPU 上的速度與 CPU wheel 相同：交錯跑 4 輪，3B 平均 850 對 867 ms）＋ CPU wheel 的 `ggml.dll`（只登錄後端，沒有 Vulkan 的連結）。已實測這個組合載得進、翻得出正確結果。
 - 為什麼要兩套：GPU 版的 `ggml.dll` **直接連結** `ggml-vulkan.dll`，再連結 `vulkan-1.dll`（顯示卡驅動程式附的 Vulkan 載入器）。沒有 `vulkan-1.dll` 的電腦（虛擬機器、遠端桌面、只有基本顯示驅動程式）載入 GPU 版會整個失敗，連 CPU 都不能翻譯。所以程式啟動時（`llama_backend.select_library`，在 `llama_cpp` 第一次被匯入之前）檢查這台電腦載不載得進 `vulkan-1.dll`：載得進就讓 llama-cpp-python 改從 `lib_vulkan` 載入（環境變數 `LLAMA_CPP_LIB_PATH`），載不進就用 `lib`。GPU 版也能只用 CPU 跑，所以選了它之後，CPU 與各顆 GPU 之間切換不用重新啟動。有 Vulkan 載入器、但沒有 GPU 驅動程式時（`VK_LOADER_DRIVERS_DISABLE=*` 模擬）GPU 版會正常回報「沒有 GPU」、改用 CPU。
-- Python 繫結（`llama_cpp\*.py`）在兩個 wheel 裡完全相同（25 個檔案逐一比對過），打包的是建置環境裝的那份；建置環境的 llama-cpp-python 必須是同一版（`requirements-core.txt` 釘 `0.3.33`，Vulkan 索引最新也只到 0.3.33），腳本會逐檔比對繫結，不同就停下來。
+- Python 繫結（`llama_cpp\*.py`）在兩個 wheel 裡完全相同（25 個檔案逐一比對過），打包的是建置環境裝的那份；建置環境的 llama-cpp-python 必須是同一版（`requirements/requirements-core.txt` 釘 `0.3.33`，Vulkan 索引最新也只到 0.3.33），腳本會逐檔比對繫結，不同就停下來。
 - 建置腳本會檢查打包結果：`lib` 沒有 `ggml-vulkan.dll`、`lib_vulkan` 有，`lib` 的 `ggml-cpu.dll` 就是 GPU 版 wheel 的那份（AVX2 版）。**最上層（`_internal\`）不能有 llama.cpp 的 DLL**：PyInstaller 分析相依時會另外複製一份放在最上層，Windows 載入 DLL 時先找那裡、再找 PATH，會蓋掉程式選好的那一套（實測「只用 CPU 版」時照樣載進 GPU 版的 DLL）；spec 會把這些複製拿掉，腳本也會檢查。
 - 環境變數 `SCREEN_TRANSLATOR_CPU_ONLY=1`：強制只用 CPU 版（顯示卡驅動程式有問題、一啟動就當掉時的退路）。
 
