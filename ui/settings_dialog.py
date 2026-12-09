@@ -1115,7 +1115,7 @@ class SettingsDialog(QWidget):
         self.btn_clear_cache.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_clear_cache.setToolTip(
             "刪除所有已儲存的翻譯（立刻生效，不必按儲存）。之後遇到同樣的原文會重新翻譯。\n"
-            "換翻譯模型（或翻譯服務）並儲存設定時，程式會自動清空快取，不必手動清除；"
+            "換翻譯模型不必清除：快取的鍵帶著模型名稱，不同模型的譯文分開存，換回來時還在；"
             "想用同一個模型重新翻譯時，才需要按這個鈕。"
         )
         self.btn_clear_cache.clicked.connect(self._on_clear_cache)
@@ -2185,7 +2185,7 @@ class SettingsDialog(QWidget):
         answer = QMessageBox.question(
             self,
             "清除翻譯快取",
-            f"要刪除目前儲存的 {count} 句翻譯嗎？\n之後遇到同樣的原文會重新翻譯（換模型比較時很有用）。",
+            f"要刪除目前儲存的 {count} 句翻譯嗎？\n之後遇到同樣的原文會重新翻譯。",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

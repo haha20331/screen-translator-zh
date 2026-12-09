@@ -116,8 +116,6 @@ DEFAULTS: dict[str, Any] = {
         },
         "cache_ttl_days": 30,
         "cache_max_entries": 100000,
-        # 翻譯快取是用哪個模型存的（程式自己記）：換了模型就清空快取
-        "cache_model": "",
     },
     "overlay": {
         "background_color": "#000000",
