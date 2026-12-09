@@ -12,8 +12,10 @@
 （Apache-2.0，可以隨程式散布；3B 是 Qwen Research License，只能請使用者自己下載）。
 
 三個可勾選的輔助功能（設定在 ``translation`` 區段，即時生效、不必重新載入模型）：
-- ``use_context``（預設開）：記住最近 ``context_size`` 句（預設 2）已翻好的原文與譯文，放在提示詞裡當前文，
-  讓代名詞、省略的主語、同一首歌的語氣前後一致。
+- ``use_context``（預設開）：把已翻好的原文與譯文放在提示詞裡當前文，讓代名詞、省略的主語、同一首歌的語氣前後一致。
+  前文用「固定起點視窗」：從錨點一路放到最新一句，長到 ``context_window_max`` 句（預設 8）才重新定錨成最近
+  ``context_size`` 句（預設 2），下一句的提示詞就和上一句共用「前綴 + 前文」，KV 快取能跨句重用（見 ``_context_for``，
+  量測見 experiments/CONTEXT_WINDOW.md）。``context_window_max`` 不大於 ``context_size``（例如 0）就是每句往前滑動的滑動視窗。
 - ``lyrics_mode``：告訴模型這是歌詞，改用歌詞的系統提示與示範（較自然、有詩意，不逐字直譯）。
 - ``retry_non_chinese``（預設開）：生成的當下就擋掉外文、原文沒有的英文字母與字間空格（``token_filter``），
   模型選不到這些字，大多數句子就不必重翻；仍然不是中文（殘留日文假名、不該略過的句子被回報略過）時，
@@ -329,6 +331,9 @@ class OfflineTranslator(ChineseTargetTranslator):
         # 最近翻好的句子（上下文功能）。保留比 context_size 多一些，調大設定時馬上有前文可用
         self._history: deque[ContextEntry] = deque(maxlen=_MAX_HISTORY)
         self._history_lock = threading.Lock()
+        # 固定起點視窗的錨點（context_window_max > context_size 才用）：視窗裡最早的那一句；None = 還沒定錨
+        self._context_anchor: ContextEntry | None = None
+        self._context_key: object = None  # 上一句用的固定前綴（語言、歌詞、擬聲詞規則）；前綴換了，KV 快取裡的視窗就沒了
         self._resolved_model: str | None = None
         self.device = ""
         self.device_name = ""  # 使用者指定的 GPU 載入成功時，是哪一顆
@@ -420,6 +425,18 @@ class OfflineTranslator(ChineseTargetTranslator):
             size = 2
         return max(1, min(_MAX_HISTORY, size))
 
+    def context_window_max(self) -> int:
+        """固定起點視窗最多放幾句（程式預設 8；設定檔裡沒有這個鍵時當 0）。不大於 ``context_size``（例如 0）時
+        就是每句往前滑動的滑動視窗；大於時視窗的起點固定、只往後長，長到這麼多句才重新定錨成最近 ``context_size`` 句。"""
+        try:
+            limit = int(self.config.get("context_window_max", 0))
+        except (TypeError, ValueError):
+            limit = 0
+        return max(self.context_size(), min(_MAX_HISTORY, limit))
+
+    def context_window_fixed(self) -> bool:
+        return self.context_enabled() and self.context_window_max() > self.context_size()
+
     def cache_namespace(self, source: str | None) -> str | None:
         """模型、歌詞模式、上下文、擬聲詞略過、不重翻都會改變譯文，快取要分開放，否則切換設定後看到的還是舊譯文。"""
         tags = [
@@ -427,6 +444,7 @@ class OfflineTranslator(ChineseTargetTranslator):
             for tag, on in (
                 ("lyrics", self.lyrics_enabled()),
                 ("ctx", self.context_enabled()),
+                (f"win{self.context_window_max()}", self.context_window_fixed()),  # 前文長度不同，譯文也不同
                 ("nosound", not self.sound_skip_enabled()),
                 ("noretry", not self.retry_enabled()),
             )
@@ -452,16 +470,53 @@ class OfflineTranslator(ChineseTargetTranslator):
     def reset_context(self) -> None:
         with self._history_lock:
             self._history.clear()
+            self._context_anchor = None
+            self._context_key = None
 
-    def _context_for(self, text: str) -> list[ContextEntry]:
-        """要放進提示詞的前文：最近 N 句，略過太舊的與句子本身。"""
+    def _context_for(self, text: str, key: object = None) -> list[ContextEntry]:
+        """要放進提示詞的前文：略過太舊的與句子本身。
+
+        固定起點視窗（程式預設，``context_window_max`` = 8）：從定錨的那一句一路放到最新一句，下一句的提示詞和上一句
+        共用「前綴 + 前文」，只要多算新的部分。長度超過 ``context_window_max``、錨點過期或被換掉時，
+        重新定錨成最近 ``context_size`` 句（那一句要重算前文，成本和滑動視窗一樣）。
+
+        ``context_window_max`` 不大於 ``context_size``（例如 0）時是最近 N 句的滑動視窗：每翻一句，第一個前文輪就換掉，
+        llama.cpp 只會重用「開頭相同」的 KV 快取，前綴之後的前文與待翻句每句都要重算。
+
+        ``key`` 是這句要用的固定前綴（語言、歌詞模式、擬聲詞規則）。前綴換了（日文句子中間夾一句英文），
+        引擎的 KV 快取會被整個換成另一個前綴，視窗裡的前文都得重算：視窗越長越貴，所以前綴一換就重新定錨。
+        """
         if not self.context_enabled():
             return []
         ttl = float(self.config.get("context_ttl_seconds", 120))
         now = time.time()
+        size, limit = self.context_size(), self.context_window_max()
         with self._history_lock:
             recent = [e for e in self._history if now - e.timestamp <= ttl and e.source != text]
-        return recent[-self.context_size():]
+            if limit <= size:
+                self._context_anchor = None
+                return recent[-size:]
+            window = self._window_from_anchor(recent) if key == self._context_key else None
+            self._context_key = key
+            if window is None or len(window) > limit:
+                window = recent[-size:]
+                self._context_anchor = window[0] if window else None
+            return window
+
+    def _forget_window(self) -> None:
+        """引擎的 KV 快取剛被別的提示詞（重翻用的一般提示）蓋掉：下一句從最近 ``context_size`` 句重新定錨。"""
+        with self._history_lock:
+            self._context_anchor = None
+
+    def _window_from_anchor(self, recent: list[ContextEntry]) -> list[ContextEntry] | None:
+        """從錨點（用物件本身比對，不是比內容）到最新一句；錨點不在 ``recent`` 裡（過期、被同一句的新紀錄換掉）就是 None。"""
+        anchor = self._context_anchor
+        if anchor is None:
+            return None
+        for index, entry in enumerate(recent):
+            if entry is anchor:
+                return recent[index:]
+        return None
 
     def _remember(self, texts: list[str], results: list[str]) -> None:
         """把這一批翻好的句子記下來，給下一批當前文；翻失敗（譯文等於原文）的不記。"""
@@ -549,8 +604,9 @@ class OfflineTranslator(ChineseTargetTranslator):
             self._load()
             lyrics = self.lyrics_enabled()
             skip = self.sound_skip_enabled()
-            contexts = [self._context_for(text) for text in texts]
+            contexts = [self._context_for(text, (language, lyrics, skip)) for text in texts]
             outputs = self._run(texts, language, lyrics, contexts, skip)
+            flushed = False  # 重翻用了別的固定前綴，引擎的 KV 快取裡的前文被蓋掉了
             if not self.retry_enabled():
                 return outputs  # 只進模型一次：翻出什麼就輸出什麼
             if skip:
@@ -562,6 +618,7 @@ class OfflineTranslator(ChineseTargetTranslator):
                 ]
                 if vetoed:
                     redone = self._run([texts[i] for i in vetoed], language, lyrics, [contexts[i] for i in vetoed], False)
+                    flushed = True
                     for index, output in zip(vetoed, redone):
                         outputs[index] = output
             if lyrics or any(contexts):
@@ -570,6 +627,7 @@ class OfflineTranslator(ChineseTargetTranslator):
                 leaked = [index for index, output in enumerate(outputs) if has_kana(output)]
                 if leaked:
                     plain = self._run([texts[index] for index in leaked], language, False, [[] for _ in leaked], skip)
+                    flushed = True
                     for index, output in zip(leaked, plain):
                         if not has_kana(output):
                             outputs[index] = output
@@ -587,6 +645,8 @@ class OfflineTranslator(ChineseTargetTranslator):
                 for index, output in zip(bad, redone):
                     if output and not is_skip_output(output) and not looks_not_chinese(texts[index], output):
                         outputs[index] = output
+            if flushed and self.context_window_fixed():
+                self._forget_window()
             # 重翻也救不回來的亂碼符號（!");）：至少不要顯示出來。「只有擬聲詞」的回報標記 [SKIP] 本身有方括號，不能動
             return [output if is_skip_output(output) else strip_symbol_junk(output, text) for text, output in zip(texts, outputs)]
 

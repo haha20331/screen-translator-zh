@@ -1091,7 +1091,7 @@ class SettingsDialog(QWidget):
         self.chk_lyrics_mode = QCheckBox("歌詞模式：告訴模型這是歌詞，譯得較通順有詩意")
         _llm_only = "只對「離線翻譯」有效；線上服務不支援。"
         self.chk_use_context.setToolTip("把最近翻好的句子（原文與譯文）當成前文交給模型，代名詞與語氣會前後一致。\n" + _llm_only)
-        self.spin_context_size.setToolTip("最多記住前幾句，預設 2。句子越多每次翻譯越慢。")
+        self.spin_context_size.setToolTip("重新開始記前文時記住前幾句，預設 2。之後前文會一路增加到 8 句再重新開始（固定起點視窗，翻譯比較快）。句子越多每次翻譯越慢。")
         self.chk_lyrics_mode.setToolTip("歌詞常是片段、有意象，用歌詞的提示與示範讓模型意譯而不是逐字直譯。\n" + _llm_only)
         self.chk_use_context.toggled.connect(self.spin_context_size.setEnabled)
 

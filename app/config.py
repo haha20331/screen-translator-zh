@@ -76,10 +76,14 @@ DEFAULTS: dict[str, Any] = {
         "target_language": "zh-hant",
         "keep_original": False,
         # 離線翻譯（LLM）的輔助功能，即時生效：
-        # 上下文：記住最近 context_size 句已翻好的句子，當成前文協助翻譯這一句（超過 context_ttl_seconds 的不用）。
+        # 上下文：記住已翻好的句子，當成前文協助翻譯這一句（超過 context_ttl_seconds 的不用）；重新定錨時記 context_size 句。
         # 預設開：盲測與對照（experiments/PROMPT_TUNING.md）顯示關掉後 chrF 四組都下降 2.2～3.5 點；只有離線翻譯有效
         "use_context": True,
         "context_size": 2,
+        # 固定起點視窗最多幾句：前文從錨點一路往後長到這麼多句，才重新定錨成最近 context_size 句；
+        # 下一句的提示詞和上一句共用開頭，KV 快取跨句重用，每句約快兩成（experiments/CONTEXT_WINDOW.md）。
+        # 代價是前文長短不一（2～這個數字句）。0（或不大於 context_size）= 每句往前滑動的滑動視窗
+        "context_window_max": 8,
         "context_ttl_seconds": 120,
         # 歌詞模式：提示模型這是歌詞，用較自然、有詩意的方式意譯
         "lyrics_mode": False,

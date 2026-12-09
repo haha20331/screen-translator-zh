@@ -370,6 +370,7 @@ def test_defaults_are_context_on_with_two_sentences_and_lyrics_off():
 
     assert translation["use_context"] is True  # 盲測對照：關掉上下文譯文品質下降（experiments/PROMPT_TUNING.md）
     assert translation["context_size"] == 2
+    assert translation["context_window_max"] == 8  # 固定起點視窗（experiments/CONTEXT_WINDOW.md）
     assert translation["lyrics_mode"] is False
 
 
