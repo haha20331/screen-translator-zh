@@ -75,7 +75,7 @@ OFFLINE_MODELS: tuple[OfflineModel, ...] = (
     OfflineModel("qwen2.5-7b-instruct-gguf-q4_k_m", "Qwen2.5 7B（約 4.7 GB）：最準，但很慢、要約 7 GB 記憶體，有獨立顯示卡時才建議用"),
 )
 # 提示詞的版本：改了系統提示詞或示範，譯文就會不同；快取鍵帶著版本，舊提示詞留下的譯文不會被當成新的
-PROMPT_VERSION = 5  # 5：Qwen2.5 系列改用中文提示詞（Qwen3 維持英文）、譯文後處理（頓號、新字體、觸摸、SKIP 混入、客套回覆）；4：歌詞提示詞要求用白話文、不要文言文；3：生成時擋掉外文、原文沒有的英文字母與字間空格（見 token_filter）
+PROMPT_VERSION = 6  # 6：Qwen2.5 系列（中文提示詞）的日文歌詞示範加 13 句：倒裝、句尾「けど」、日文夾英文（experiments/HISTORY_PROMPT_TUNING.md）；5：Qwen2.5 系列改用中文提示詞（Qwen3 維持英文）、譯文後處理（頓號、新字體、觸摸、SKIP 混入、客套回覆）；4：歌詞提示詞要求用白話文、不要文言文；3：生成時擋掉外文、原文沒有的英文字母與字間空格（見 token_filter）
 # 預設：真實字幕上和 7B 差不多準，速度與記憶體只要一半。授權是 Qwen Research License，不隨程式散布，使用者自己下載
 DEFAULT_MODEL_NAME = "qwen2.5-3b-instruct-gguf-q4_k_m"
 # 備用：Apache-2.0，可以隨程式散布；沒有下載預設的 3B 時用它
@@ -167,6 +167,28 @@ _LYRICS_SHOTS: dict[str, list[tuple[str, str]]] = {
 }
 
 
+# 日文歌詞的額外示範，只給中文提示詞風格（Qwen2.5 系列）：experiments/HISTORY_PROMPT_TUNING.md 的 h7，用 Qwen2.5 3B 量過；
+# Qwen3（英文風格）沒量過，維持原本的示範。倒裝的句子照中文語序還原、句尾的「けど」譯成「雖然…」並留省略號（話還沒說完）、
+# 日文裡夾的英文單字照原樣留著。示範句都是自己寫的，不來自翻譯紀錄。
+_ZH_LYRICS_EXTRA_SHOTS: dict[str, list[tuple[str, str]]] = {
+    "ja": [
+        ("遠くまで歩いてきた 僕らは", "我們已經走了好遠"),
+        ("雨に濡れたまま 私は", "我就這樣淋著雨"),
+        ("すべてを忘れてしまって 君は", "你把一切都忘了"),
+        ("何度も呼んだよ 名前を", "我喊了好多次你的名字"),
+        ("まだ信じられないけど", "雖然還是無法相信…"),
+        ("遠く離れてしまうけど", "雖然會離得很遠…"),
+        ("強がってみせたけど", "雖然假裝堅強了…"),
+        ("魔法みたいな Smile で", "用像魔法一樣的 Smile"),
+        ("さあ Let's go 夜明けまで", "來吧 Let's go，直到天亮"),
+        ("Baby 君だけを見てる", "Baby 只看著你"),
+        ("ずっと be happy 笑っていて", "要一直 be happy 笑著喔"),
+        ("心の中は BLUE 雨が降る", "心裡是 BLUE，下著雨"),
+        ("ねえ oh oh 聞こえてる？", "欸 oh oh，聽得見嗎？"),
+    ],
+}
+
+
 # ----------------------------------------------------------------------------- 兩種提示詞風格
 # 中文版：系統提示詞與每句使用者輪（「翻譯這句日文：」）都用中文，示範同英文版。Qwen2.5 是以中文為主的模型，
 # 盲測（experiments/PROMPT_TUNING.md）：3B 比英文版好（歌詞 62:31 與 55:28，通順度 +0.4～0.6、保真度 +0.15～0.3），台詞持平；
@@ -192,6 +214,7 @@ class PromptStyle(NamedTuple):
     skip_rule: str  # 開著「略過擬聲詞」時接在系統提示詞後面
     user_format: str  # 每句使用者輪的格式（示範、前文、待翻譯句都用同一個）；{name} 是語言名稱
     names: dict[str, str]
+    lyrics_extra_shots: dict[str, list[tuple[str, str]]] = {}  # 歌詞模式在 _LYRICS_SHOTS 之後多加的示範（依來源語言）
 
 
 PROMPT_STYLES: dict[str, PromptStyle] = {
@@ -204,6 +227,7 @@ PROMPT_STYLES: dict[str, PromptStyle] = {
         _ZH_SKIP_RULE,
         "翻譯這句{name}：\n{text}",
         {"ja": "日文", "en": "英文"},
+        _ZH_LYRICS_EXTRA_SHOTS,
     ),
 }
 DEFAULT_PROMPT_STYLE = "zh"
@@ -224,7 +248,8 @@ def static_prompt(language: str, lyrics: bool = False, skip_sounds: bool = True,
     if skip_sounds:
         system += chosen.skip_rule
     parts = [f"<|im_start|>system\n{system}<|im_end|>\n"]
-    for source, target in (_LYRICS_SHOTS if lyrics else _SHOTS)[language]:
+    shots = _SHOTS[language] if not lyrics else _LYRICS_SHOTS[language] + chosen.lyrics_extra_shots.get(language, [])
+    for source, target in shots:
         if target == SKIP_MARKER and not skip_sounds:
             continue
         parts.append(f"<|im_start|>user\n{_user_turn(chosen, source, language)}<|im_end|>\n")

@@ -148,9 +148,9 @@ def test_summarize_counts_and_scores_a_skipped_real_line_as_zero():
 
 
 # ----------------------------------------------------------------------------- 版本
-@pytest.mark.parametrize(("spec_name", "style"), [("V4", "en"), ("S7", "zh")])
+@pytest.mark.parametrize(("spec_name", "style"), [("V4", "en"), ("H7", "zh")])
 def test_the_experiment_specs_build_the_same_prompts_as_the_production_styles(spec_name, style):
-    """v4（調整前、英文）＝正式程式碼的 en 風格（Qwen3 還在用）；s7（中文）＝ zh 風格（Qwen2.5 系列）。
+    """v4（調整前、英文）＝正式程式碼的 en 風格（Qwen3 還在用）；h7（中文，PROMPT_VERSION 6 採用的版本）＝ zh 風格（Qwen2.5 系列）。
     實驗版本與正式提示詞一旦對不上，報告裡的數字就不是在量正式的提示詞。"""
     from services.translation import offline_translator as module
 
@@ -163,6 +163,24 @@ def test_the_experiment_specs_build_the_same_prompts_as_the_production_styles(sp
     assert spec.history_prompt(history) == module.history_prompt(history, style)
     opening = "<think>\n\n</think>\n\n"
     assert spec.user_prompt("こんにちは", "ja", opening) == module.user_prompt("こんにちは", "ja", opening, style)
+
+
+def test_s7_is_the_zh_prompt_before_the_history_demos_were_adopted():
+    """s7＝PROMPT_VERSION 5 的中文提示詞，**逐字凍結**，之後才能重現「採用 h7 之前」的基準。
+    它和現在的正式提示詞只差日文歌詞多加的 13 句示範：其餘（一般字幕、英文、系統提示詞）逐字相同。"""
+    from services.translation import offline_translator as module
+
+    spec = prompt_variants.S7
+    for language in ("ja", "en"):
+        for skip in (False, True):
+            assert spec.static_prompt(language, False, skip) == module.static_prompt(language, False, skip, "zh")
+    for skip in (False, True):
+        assert spec.static_prompt("en", True, skip) == module.static_prompt("en", True, skip, "zh")
+    extra = module._ZH_LYRICS_EXTRA_SHOTS["ja"]
+    assert len(extra) == 13
+    base = spec.static_prompt("ja", True, True)
+    assert module.static_prompt("ja", True, True, "zh").startswith(base)
+    assert module.static_prompt("ja", True, True, "en") == prompt_variants.V4.static_prompt("ja", True, True)  # Qwen3 的示範沒動
 
 
 def test_install_replaces_the_three_prompt_builders_and_nothing_else():

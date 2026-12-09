@@ -3,7 +3,7 @@
 一個版本 ＝ 一個 ``Spec``：系統提示詞、示範、每句使用者輪的格式。``install`` 把它裝進 ``offline_translator`` 模組
 （換掉 ``static_prompt`` / ``history_prompt`` / ``user_prompt``），不必改正式程式碼就能比較。
 ``v4`` 是調整前（``PROMPT_VERSION = 4``）的原文，**逐字凍結**在這裡，之後正式程式碼改了也能重現基準。
-``production`` 不裝任何東西，量的是目前正式程式碼。
+``production`` 不裝任何東西，量的是目前正式程式碼。**PROMPT_VERSION 6 起正式的中文提示詞＝ ``h7``**（日文歌詞示範多 13 句）；``s7`` 是 PROMPT_VERSION 5 的中文提示詞，逐字凍結當成「採用前」的基準。
 """
 
 from __future__ import annotations
@@ -311,6 +311,122 @@ S8 = replace(
     notes={"s8": "s7（中文系統提示詞與使用者輪）＋ s2 擴充後的示範"},
 )
 
+# ----------------------------------------------------------------------------- h1～h3：針對翻譯紀錄裡看到的問題（2026-12-08，``scripts/history_tuning.py``）
+# 基準是 s7（做這批實驗當時正式的中文提示詞，PROMPT_VERSION 5；tests 驗證過）。紀錄檔 50 句檢查看到的問題：句尾語氣（のに、ほら）與命令形被吃掉、
+# 加入原文沒有的內容、擬聲擬態詞被丟掉、製作名單（Written by）譯錯、英文歌詞留著英文單字。
+# 示範的句子全部是自己寫的，沒有一句來自紀錄檔或探針題組。
+H1_SHOTS_LYRICS = {
+    "ja": S7.shots_lyrics["ja"] + [
+        ("手を伸ばしても届かないのに", "明明伸出了手，卻還是搆不到"),
+        ("ほら、空が笑ってる", "你看，天空在微笑"),
+        ("涙をふいて立ち上がれ", "擦乾眼淚，站起來吧"),
+        ("ぽかぽか春の陽だまり", "暖呼呼的春日陽光"),
+        ("Lyrics by 佐藤一郎", "作詞：佐藤一郎"),
+        ("Written by 鈴木一朗", "詞曲：鈴木一朗"),
+    ],
+    "en": S7.shots_lyrics["en"] + [
+        ("Sadness swallows the evening light", "悲傷吞沒了傍晚的光"),
+        ("I'm the dreamer type", "我是愛做夢的那種人"),
+        ("Composed by Anna Kim", "作曲：Anna Kim"),
+        ("Written by Tom Clark", "詞曲：Tom Clark"),
+    ],
+}
+H1 = replace(
+    S7,
+    shots_lyrics=H1_SHOTS_LYRICS,
+    notes={"h1": "s7（＝目前正式的中文提示詞）＋歌詞示範：日文 6→12、英文 5→9。新增句尾語氣（のに、ほら）、命令形、句中擬態詞、製作名單（Lyrics by／Written by／Composed by）、英文歌詞抽象名詞全部翻成中文"},
+)
+
+_H2_OLD = "請翻成自然、有詩意的台灣繁體中文，保留原意、情感與意象，不要逐字直譯；"
+_H2_NEW = (
+    "請忠實翻成自然的台灣繁體中文，保留原意、情感與意象，不要逐字直譯，也不要加入原文沒有的人物、物品、動作或意象；"
+    "每個詞與句尾的語氣（例如「…のに」「…から」「…ほら」「…よ」）都要翻出來，命令形要保持祈使的語氣；"
+    "遇到看不懂的詞，依字面直譯，不要編造；英文單字也要翻成中文（人名、品牌除外）；"
+    "歌曲的製作名單（Lyrics by、Written by、Music by）翻成「作詞：」「詞曲：」「作曲：」加上原名；"
+)
+assert _H2_OLD in S7.system_lyrics
+H2 = replace(
+    S7,
+    system_lyrics=S7.system_lyrics.replace(_H2_OLD, _H2_NEW),
+    notes={"h2": "s7＋歌詞系統提示詞：「有詩意」改成「忠實、不加原文沒有的內容」，加句尾語氣與命令形、看不懂就直譯不要編造、英文單字要翻、製作名單格式；示範不動"},
+)
+H3 = replace(
+    H2,
+    shots_lyrics=H1_SHOTS_LYRICS,
+    notes={"h3": "h2 的系統提示詞＋h1 的歌詞示範"},
+)
+
+# h4：只留 h1 裡唯一有穩定效果的部分（製作名單的四個示範），其餘一概不動——改動越小，對其他句子的連帶影響越小。
+H4 = replace(
+    S7,
+    shots_lyrics={
+        "ja": S7.shots_lyrics["ja"] + [("Lyrics by 佐藤一郎", "作詞：佐藤一郎"), ("Written by 鈴木一朗", "詞曲：鈴木一朗")],
+        "en": S7.shots_lyrics["en"] + [("Composed by Anna Kim", "作曲：Anna Kim"), ("Written by Tom Clark", "詞曲：Tom Clark")],
+    },
+    notes={"h4": "s7＋歌詞示範只加四句製作名單（Lyrics by／Written by／Composed by），其他全部不動"},
+)
+
+# h5、h6：使用者指出「日文倒裝」與句尾「けど」譯不好（主語放在句尾、轉折的語氣被丟掉）。h5 在 s7 上加示範，h6 再加一條規則。
+# （使用者後來決定製作名單翻不好沒關係、不計分，所以 h5 起不再帶 h1／h4 的製作名單示範。）
+# 示範是自己寫的：倒裝的句子照中文語序還原，句尾的「けど」譯成「雖然…」並留著省略號（話還沒說完）。
+H5_SHOTS_LYRICS = {
+    "ja": S7.shots_lyrics["ja"] + [
+        ("遠くまで歩いてきた 僕らは", "我們已經走了好遠"),
+        ("雨に濡れたまま 私は", "我就這樣淋著雨"),
+        ("すべてを忘れてしまって 君は", "你把一切都忘了"),
+        ("何度も呼んだよ 名前を", "我喊了好多次你的名字"),
+        ("まだ信じられないけど", "雖然還是無法相信…"),
+        ("遠く離れてしまうけど", "雖然會離得很遠…"),
+        ("強がってみせたけど", "雖然假裝堅強了…"),
+    ],
+    "en": S7.shots_lyrics["en"],
+}
+H5 = replace(
+    S7,
+    shots_lyrics=H5_SHOTS_LYRICS,
+    notes={"h5": "s7＋日文歌詞示範加七句：倒裝（主語／受詞放句尾）四句照中文語序還原、句尾「けど」三句譯成「雖然…」並留省略號"},
+)
+_H6_OLD = "這類古字。只輸出譯文"
+_H6_NEW = (
+    "這類古字。日文歌詞常把主語或受詞倒裝放到句尾（例如「…僕は」「…君を」），翻成中文要照中文語序還原；"
+    "句尾的「けど」「のに」「から」表示話還沒說完，要譯出「雖然…」「…，但是」的語氣，不要當成句子結束。只輸出譯文"
+)
+assert _H6_OLD in S7.system_lyrics
+H6 = replace(
+    H5,
+    system_lyrics=S7.system_lyrics.replace(_H6_OLD, _H6_NEW),
+    notes={"h6": "h5＋歌詞系統提示詞加一條規則：倒裝照中文語序還原、句尾「けど」等連接詞保留轉折語氣"},
+)
+
+# h7、h8：使用者要求「日文句子裡夾的英文就保持英文」。量到的現況：歷史裡日文夾英文的句子 557 句，英文全部保留的只有 23%，
+# 67% 一個都沒留（Magic→魔法、be happy→開心、my friends→我的朋友），連同一個詞前後也不一致。
+# 示範同樣自己寫：英文單字、片語、感嘆詞、字首大寫與全大寫各一，日文的部分照常翻。
+H7_SHOTS_LYRICS = {
+    "ja": H5.shots_lyrics["ja"] + [
+        ("魔法みたいな Smile で", "用像魔法一樣的 Smile"),
+        ("さあ Let's go 夜明けまで", "來吧 Let's go，直到天亮"),
+        ("Baby 君だけを見てる", "Baby 只看著你"),
+        ("ずっと be happy 笑っていて", "要一直 be happy 笑著喔"),
+        ("心の中は BLUE 雨が降る", "心裡是 BLUE，下著雨"),
+        ("ねえ oh oh 聞こえてる？", "欸 oh oh，聽得見嗎？"),
+    ],
+    "en": H5.shots_lyrics["en"],
+}
+H7 = replace(
+    H5,
+    shots_lyrics=H7_SHOTS_LYRICS,
+    notes={"h7": "h5＋日文歌詞示範再加六句：日文夾英文單字／片語／感嘆詞（Smile、Let's go、Baby、be happy、BLUE、oh oh），英文照原樣、日文照常翻"},
+)
+_H8_OLD = "不要當成句子結束。只輸出譯文"
+_H8_NEW = "不要當成句子結束。日文句子裡夾的英文單字或片語（例如 yeah、Baby、be happy、Magic）要保持英文原樣，不要翻成中文，只翻日文的部分。只輸出譯文"
+assert _H8_OLD in H6.system_lyrics
+H8 = replace(
+    H6,
+    shots_lyrics=H7_SHOTS_LYRICS,
+    system_lyrics=H6.system_lyrics.replace(_H8_OLD, _H8_NEW),
+    notes={"h8": "h6（h5 示範＋倒裝／けど規則）＋h7 的夾英文示範＋一條規則：日文裡夾的英文保持英文原樣"},
+)
+
 # ----------------------------------------------------------------------------- 之後的版本寫在下面
 VARIANTS: dict[str, Spec | None] = {
     "production": None,  # 不裝任何東西：量目前正式程式碼的提示詞
@@ -323,6 +439,14 @@ VARIANTS: dict[str, Spec | None] = {
     "s6": S6,
     "s7": S7,
     "s8": S8,
+    "h1": H1,
+    "h2": H2,
+    "h3": H3,
+    "h4": H4,
+    "h5": H5,
+    "h6": H6,
+    "h7": H7,
+    "h8": H8,
 }
 
 

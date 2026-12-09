@@ -279,7 +279,7 @@ def test_the_program_offers_exactly_these_four_models():
 )
 def test_the_cache_tag_tells_models_apart(name, tag):
     assert model_tag(name) == tag
-    assert _translator(model_name=name).cache_namespace("auto") == f"auto|p5|{tag}"
+    assert _translator(model_name=name).cache_namespace("auto") == f"auto|p6|{tag}"
 
 
 @pytest.mark.parametrize(
