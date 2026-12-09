@@ -39,6 +39,9 @@ def main() -> None:
     parser.add_argument("--variants", default="production", help="提示詞版本，逗號分隔（見 prompt_variants.VARIANTS）")
     parser.add_argument("--modes", default="off,on", help="歌詞模式：off、on，逗號分隔")
     parser.add_argument("--splits", default="dev,holdout,log-dev,log-holdout")
+    parser.add_argument("--scenes-file", action="append", default=[],
+                        help="另外的場景檔（JSON，格式同題庫；``scripts/history_tuning.py sample／probe-scenes`` 產生）。"
+                             "一句 [原文, 參考譯文, \"ctx\"] 的第三格是 ctx 代表只當上下文、不算進成績；--splits 要列出場景檔裡的 split 名稱")
     parser.add_argument("--out", default=str(ROOT / "val_data" / "prompt_tuning" / "runs"))
     parser.add_argument("--logs", default=DEFAULT_LOGS, help="程式的輸出紀錄資料夾（取真實歌詞用）")
     parser.add_argument("--threads", type=int, default=6)
@@ -48,6 +51,9 @@ def main() -> None:
     parser.add_argument("--no-skip", action="store_true", help="關掉「略過擬聲詞」")
     parser.add_argument("--no-retry", action="store_true", help="關掉「避免譯文夾雜外文」")
     parser.add_argument("--label", default="", help="結果檔與 meta 用的版本名稱（預設用版本名；關掉上下文等旗標的對照組用它區分）")
+    parser.add_argument("--ctx-recorded", action="store_true",
+                        help="場景檔裡 ctx 句附了程式當時的譯文（第四格）時，直接當前文放進去、不重翻："
+                             "每個版本的前文都和程式當時用的一樣（預設是照這個版本重翻前文）")
     parser.add_argument("--max-scenes", type=int, default=0, help="每個批次最多跑幾個場景（冒煙測試用）")
     args = parser.parse_args()
 
@@ -55,6 +61,8 @@ def main() -> None:
     scenes = [s for s in prompt_corpus.SCENES if s["split"] in splits]
     if any(item.startswith("log-") for item in splits):
         scenes += [s for s in prompt_corpus.log_scenes(args.logs) if s["split"] in splits]
+    for path in args.scenes_file:
+        scenes += [s for s in json.loads(Path(path).read_text(encoding="utf-8")) if s["split"] in splits]
     if args.max_scenes:
         scenes = scenes[: args.max_scenes]
 
@@ -82,6 +90,20 @@ def main() -> None:
     print(f"載入＋預熱 {time.perf_counter() - started:.1f} 秒，裝置＝{translator.device}，{len(scenes)} 個場景、"
           f"{sum(len(s['lines']) for s in scenes)} 句", flush=True)
 
+    def remember_recorded(source: str, translation: str) -> None:
+        """把「程式當時的譯文」當成前文記進去（規則同 ``OfflineTranslator._remember``：沒翻成的不記）。"""
+        from utils.language_utils import detect_source_language
+
+        source, translation = source.strip(), translation.strip()
+        language = detect_source_language(source, han_only_as="ja")
+        if not source or not translation or translation == source or language not in translator.source_languages:
+            return
+        with translator._history_lock:
+            if translator._history and translator._history[-1].source == source:
+                translator._history.pop()
+            translator._history.append(module.ContextEntry(source, translation, language, time.time()))
+
+    translator.remember_recorded = remember_recorded
     engine = translator._llama
     counter = {"calls": 0}
     original_complete = engine.complete
@@ -107,16 +129,26 @@ def main() -> None:
             run_started = time.perf_counter()
             for scene in scenes:
                 translator.reset_context()
-                for index, (source, reference) in enumerate(scene["lines"]):
+                for index, item in enumerate(scene["lines"]):
+                    source, reference = item[0], item[1]
+                    context_only = len(item) > 2 and item[2] == "ctx"  # 只當上下文：照常翻（前文要用），成績不算
                     counter["calls"] = 0
                     began = time.perf_counter()
+                    if context_only and args.ctx_recorded and len(item) > 3:
+                        recorded = item[3]
+                        translator.remember_recorded(source, recorded)
+                        rows.append({
+                            "scene": scene["id"], "kind": scene["kind"], "lang": scene["lang"], "split": "ctx",
+                            "i": index, "src": source, "ref": reference, "out": recorded, "failed": False, "calls": 0, "ms": 0.0,
+                        })
+                        continue
                     try:
                         output = translator.translate([source], "auto", "zh-hant")[0]
                         failed = 0 in translator.last_failed_indices
                     except Exception as exc:  # 單句失敗不要讓整批白跑
                         output, failed = f"<<錯誤：{exc}>>", True
                     rows.append({
-                        "scene": scene["id"], "kind": scene["kind"], "lang": scene["lang"], "split": scene["split"],
+                        "scene": scene["id"], "kind": scene["kind"], "lang": scene["lang"], "split": "ctx" if context_only else scene["split"],
                         "i": index, "src": source, "ref": reference, "out": output, "failed": failed,
                         "calls": counter["calls"], "ms": round((time.perf_counter() - began) * 1000, 1),
                     })

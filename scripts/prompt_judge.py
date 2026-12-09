@@ -16,9 +16,19 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import statistics
 import sys
 from pathlib import Path
+
+
+def skip_pattern(spec: str):
+    """``--skip-source`` 的值：``credit`` ＝製作名單（Written by …，同 history_tuning.CREDIT_SOURCE），其他當正規表示式。"""
+    if spec == "credit":
+        import history_tuning
+
+        return history_tuning.CREDIT_SOURCE
+    return re.compile(spec)
 
 
 def _norm(text: str) -> str:
@@ -29,6 +39,7 @@ def build(args) -> None:
     a = json.loads(Path(args.a).read_text(encoding="utf-8"))
     b = json.loads(Path(args.b).read_text(encoding="utf-8"))
     splits = set(args.splits.split(",")) if args.splits else None
+    skip = skip_pattern(args.skip_source) if args.skip_source else None  # 不計分的句子（例如製作名單）不放進評審的題目
     index_b = {(r["scene"], r["i"]): r for r in b["rows"]}
     by_scene: dict[str, list[dict]] = {}
     for row in a["rows"]:
@@ -36,6 +47,8 @@ def build(args) -> None:
     pairs, key = [], {}
     for row in a["rows"]:
         if splits and row["split"] not in splits:
+            continue
+        if skip and skip.search(row["src"]):
             continue
         other = index_b.get((row["scene"], row["i"]))
         if other is None or _norm(row["out"]) == _norm(other["out"]):
@@ -89,6 +102,12 @@ def sign_test_p(wins: int, losses: int) -> float:
 def score(args) -> None:
     key = json.loads(Path(args.key).read_text(encoding="utf-8"))
     verdicts = json.loads(Path(args.verdicts).read_text(encoding="utf-8"))
+    if args.skip_source:  # 事後把不計分的句子（例如製作名單）從成績拿掉：要附成對檔才知道每組的原文
+        skip = skip_pattern(args.skip_source)
+        sources = {p["id"]: p["source"] for p in json.loads(Path(args.pairs).read_text(encoding="utf-8"))}
+        dropped = [item_id for item_id in key if skip.search(sources.get(item_id, ""))]
+        key = {k: v for k, v in key.items() if k not in dropped}
+        print(f"不計分：{len(dropped)} 組（原文符合 --skip-source）")
     variants = sorted({v for pair in key.values() for name, v in pair.items() if name in ("1", "2")})
     wins = {v: 0 for v in variants}
     ties = 0
@@ -140,10 +159,13 @@ def main() -> None:
     p_build.add_argument("--max", type=int, default=0)
     p_build.add_argument("--salt", default="judge")
     p_build.add_argument("--append", action="store_true")
+    p_build.add_argument("--skip-source", default="", help="原文符合的句子不出題：credit＝製作名單，或任意正規表示式")
     p_build.set_defaults(func=build)
     p_score = sub.add_parser("score")
     p_score.add_argument("key")
     p_score.add_argument("verdicts")
+    p_score.add_argument("--pairs", default="", help="build 產生的 *.pairs.json（搭配 --skip-source 用）")
+    p_score.add_argument("--skip-source", default="", help="原文符合的句子不計分（credit 或正規表示式；要附 --pairs）")
     p_score.set_defaults(func=score)
     args = parser.parse_args()
     args.func(args)
