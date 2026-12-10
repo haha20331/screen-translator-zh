@@ -146,3 +146,14 @@ def test_a_sound_effect_that_the_model_writes_as_sound_words_is_still_filtered_a
     instance, _engine = _translator()
 
     assert instance.translate(["ドン"], "ja", "zh-hant") == ["ドン"]  # 顯示原文（不是「咚」）
+
+
+@pytestmark_chinese
+def test_hymt_output_keeps_taiwan_spelling_that_the_simplified_to_traditional_step_would_change():
+    """Hy-MT3 直接寫繁體：s2twp 會把「台灣」改成「臺灣」、「打開」改成「開啟」；Qwen 的簡體輸出還是要經過 s2twp。"""
+    text = "台灣的舞台，打開窗戶，循環"
+    hy, _engine = offline_translator(lambda prompt: text, offline={"model_name": HY})
+    qwen, _engine = offline_translator(lambda prompt: text)
+
+    assert hy.translate(["あ"], "ja", "zh-hant") == [text]
+    assert qwen.translate(["あ"], "ja", "zh-hant") == ["臺灣的舞臺，開啟窗戶，迴圈"]

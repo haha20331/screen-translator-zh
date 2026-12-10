@@ -30,6 +30,26 @@ def test_the_japanese_comma_becomes_a_chinese_comma_unless_it_separates_a_list(t
     assert chinese.normalize_punctuation(text) == expected
 
 
+# ----------------------------------------------------------------------------- ASCII 刪節號與連續標點
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("好的...", "好的……"),  # 以前是「好的。..」：第一個點被當成句號
+        ("等一下... 什麼?", "等一下…… 什麼？"),
+        ("真的嗎...?", "真的嗎……？"),
+        ("那個...,好吧", "那個……，好吧"),
+        ("好的。。。", "好的……"),
+        ("你好!!!", "你好！！！"),  # 以前只有第一個驚嘆號換成全形
+        ("真的?!", "真的？！"),
+        ("Wait...what", "Wait...what"),  # 不是接在中文後面：不動
+        ("1...2...3", "1...2...3"),
+        ("好的。。", "好的。。"),  # 兩個句號不是刪節號
+    ],
+)
+def test_ascii_ellipsis_and_punctuation_runs_after_chinese_become_full_width(text, expected):
+    assert chinese.normalize_punctuation(text) == expected
+
+
 # ----------------------------------------------------------------------------- 半形括號
 @pytest.mark.parametrize(
     ("text", "expected"),
@@ -54,6 +74,18 @@ def test_traditional_text_is_left_alone_and_conversion_is_still_idempotent():
     text = "為什麼這麼真實，並且即時"
     assert chinese.to_traditional(text) == text
     assert chinese.to_traditional(chinese.to_traditional("软件视频")) == "軟體影片"
+
+
+def test_already_traditional_text_only_gets_taiwan_character_forms():
+    assert chinese.to_traditional("台灣的舞台，打開窗戶，循環", already_traditional=True) == "台灣的舞台，打開窗戶，循環"
+    assert chinese.to_traditional("裏面着急，橋樑", already_traditional=True) == "裡面著急，橋梁"
+    assert chinese.to_traditional("気持ち、硬闘", already_traditional=True) == "氣持ち、硬鬥"  # 日文新字體照樣轉
+
+
+def test_a_simplified_character_in_traditional_output_sends_the_whole_text_through_the_normal_conversion():
+    """Hy-MT3 偶爾在繁體裡夾一個簡體字（「停不下来」）：不能漏掉。"""
+    assert chinese.to_traditional("心跳不已停不下来", already_traditional=True) == "心跳不已停不下來"
+    assert chinese.to_traditional("设置", already_traditional=True) == "設定"
 
 
 def test_touching_stays_touching_but_a_touch_screen_is_still_a_touch_screen():

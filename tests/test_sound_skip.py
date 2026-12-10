@@ -50,6 +50,20 @@ def test_real_words_and_lone_interjections_are_not(output):
     assert not is_onomatopoeia_output(output)  # 單獨一個「嗯」是應答（うん），不能當音效濾掉
 
 
+@pytest.mark.parametrize("output", ["嗚喔喔喔喔！", "哇啊啊啊啊！", "啊哈哈哈哈！", "噗喔喔喔"])
+def test_shouts_count_as_sound_words_only_when_the_source_looks_like_a_sound(output):
+    assert is_onomatopoeia_output(output, source_is_sound=True)
+    assert not is_onomatopoeia_output(output)  # 原文不像音效時，「哇啊啊」「嗚喔」可能是真的反應詞，不濾
+
+
+def test_a_shout_translated_from_a_sound_like_japanese_line_is_skipped_but_a_real_reaction_word_is_kept():
+    """Hy-MT3 把「うおおおお！」寫成「嗚喔喔喔喔！」：不顯示；「えっ？」這種真正的反應詞照翻。"""
+    translations = {"うおおおお！": "嗚喔喔喔喔！", "えっ？": "咦？", "あのね": "啊"}
+    instance, _engine = offline_translator(lambda prompt: translations[source_of(prompt)])
+
+    assert instance.translate(["うおおおお！", "えっ？", "あのね"], "ja", "zh-hant") == ["うおおおお！", "咦？", "啊"]
+
+
 @pytest.mark.parametrize("text", ["ドン！", "ガシャーン", "ふふっ", "ははは", "ふぅ…", "ドキドキ", "ワンワン", "あああ", "ニャー"])
 def test_japanese_sound_effects_look_like_sounds(text):
     assert looks_like_sound_ja(text)

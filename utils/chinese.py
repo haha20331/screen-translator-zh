@@ -14,6 +14,7 @@ import threading
 from typing import Any
 
 _TO_TRADITIONAL = "s2twp"
+_TAIWAN_CHARACTERS = "t2tw"  # 本來就是繁體：只套用台灣慣用字形（裏→裡、着→著），不動「台」、不換詞彙
 _TO_SIMPLIFIED = "tw2sp"
 _lock = threading.Lock()
 _converters: dict[str, Any] = {}
@@ -70,11 +71,30 @@ _KEEP_TOUCH_RE = re.compile("[觸触]摸(?![屏螢])")
 _KEEP_TOUCH_MARK = "\ue000"  # 私用區字元：OpenCC 不會動，轉完再換回「觸摸」
 
 
-def to_traditional(text: str) -> str:
-    """簡體轉台灣繁體。已經是繁體的字元不受影響；日文新字體漢字轉成繁體，「觸摸」不被換成「觸控」。"""
+def _only_traditional_han(text: str) -> bool:
+    """漢字是不是全都是繁體字：Big5 是繁體中文的字集，簡體字（来、们、设）編不進去。
+    台、吃、游、床這類繁簡共用字在 Big5 裡，所以不會被當成簡體。"""
+    for char in text:
+        if "\u4e00" <= char <= "\u9fff":
+            try:
+                char.encode("big5")
+            except UnicodeEncodeError:
+                return False
+    return True
+
+
+def to_traditional(text: str, already_traditional: bool = False) -> str:
+    """簡體轉台灣繁體。已經是繁體的字元不受影響；日文新字體漢字轉成繁體，「觸摸」不被換成「觸控」。
+
+    ``already_traditional=True``（模型被要求直接輸出繁體，例如 Hy-MT3）：譯文的漢字全是繁體字時，不當成簡體處理，
+    只套用台灣慣用字形（``t2tw``）。``s2twp`` 對本來就是繁體的字也會動手：台→臺（台灣→臺灣、舞台→舞臺）、
+    打開→開啟、循環→迴圈、橋樑→橋梁。模型偶爾會在繁體裡夾一兩個簡體字（「停不下来」「它们」），
+    譯文裡有簡體字（或日文獨有的漢字）時，照一般流程整句經過 ``s2twp``。"""
     if not text:
         return text
     text = text.translate(_JAPANESE_ONLY_KANJI)
+    if already_traditional and _only_traditional_han(text):
+        return _convert(_TAIWAN_CHARACTERS, text)
     kept = _KEEP_TOUCH_RE.sub(_KEEP_TOUCH_MARK, text)
     converted = _convert(_TO_TRADITIONAL, kept)
     return converted.replace(_KEEP_TOUCH_MARK, "觸摸")
@@ -88,7 +108,14 @@ def to_simplified(text: str) -> str:
 _ASCII_TO_FULLWIDTH = {",": "，", ".": "。", "?": "？", "!": "！", ":": "：", ";": "；"}
 # 前一個字元是中日文字或全形標點時，ASCII 標點才換成全形；「2.4.1」「Ctrl+S.」這類不受影響
 _CJK_BEFORE = r"[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]"
-_PUNCT_AFTER_CJK = re.compile(rf"(?<={_CJK_BEFORE})\s*([,.?!:;])")
+_PUNCT_AFTER_CJK = re.compile(rf"(?<={_CJK_BEFORE})\s*([,.?!:;]+)")
+# 接在中文後面的 ASCII 刪節號（「好的...」「真的嗎...?」）整串換成中文的「……」，後面緊接的標點也換成全形；
+# 不先處理的話，第一個點會被當成句號，變成「好的。..」
+_ASCII_ELLIPSIS_AFTER_CJK = re.compile(rf"(?<={_CJK_BEFORE})\s*(?:\.{{2,}}|。{{3,}})([?!,;:]*)")
+
+
+def _fullwidth(marks: str) -> str:
+    return "".join(_ASCII_TO_FULLWIDTH[mark] for mark in marks)
 
 
 def normalize_punctuation(text: str) -> str:
@@ -99,7 +126,8 @@ def normalize_punctuation(text: str) -> str:
     if not text:
         return text
     text = text.replace("\u2047", "").replace("\u2047 ", "")
-    text = _PUNCT_AFTER_CJK.sub(lambda match: _ASCII_TO_FULLWIDTH[match.group(1)], text).strip()
+    text = _ASCII_ELLIPSIS_AFTER_CJK.sub(lambda match: "……" + _fullwidth(match.group(1)), text)
+    text = _PUNCT_AFTER_CJK.sub(lambda match: _fullwidth(match.group(1)), text).strip()
     text = _japanese_comma_to_chinese(text)
     text = _HALFWIDTH_PARENS_RE.sub(r"（\1）", text)
     # 小模型有時以孤零零的逗號起頭（「，我知道…」）；譯文不會以逗號、句號開始

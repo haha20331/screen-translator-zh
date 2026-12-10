@@ -168,18 +168,23 @@ def is_skip_output(output: str) -> bool:
 _SOUND_CHARS = frozenset(
     "汪喵砰啪咚噹叮滴答嘎咕嚕轟隆喀嚓哐啷嗖咻嘟嘀嗶啵咔叭咩哞吱喳啾嗡呸哧嗷吼噗嘩啦哈呵嘻嘿哼嗚呼噠唰沙嘰咯呱嘯鈴"
 )
+# 叫聲、驚呼的用字（Hy-MT3 把「うおおおお」寫成「嗚喔喔喔喔」、「わあああ」寫成「哇啊啊啊」）：單獨一個「啊」「哇」也可能是應答或驚呼，
+# 所以只有原文本身也長得像音效（``looks_like_sound_ja``）時才當擬聲詞
+_SHOUT_CHARS = frozenset("啊哇嗚喔喲呃呀噗札嘎嘰")
 _NON_WORD_RE = re.compile(r"[\W_]+", re.UNICODE)
 _REPEATED_CHAR_RE = re.compile(r"(.)\1{2,}")
 
 
-def is_onomatopoeia_output(output: str) -> bool:
-    """譯文是不是只有擬聲詞：去掉標點後空白、全是擬聲用字，或同一個字連續三次以上（啊啊啊啊）。"""
+def is_onomatopoeia_output(output: str, source_is_sound: bool = False) -> bool:
+    """譯文是不是只有擬聲詞：去掉標點後空白、全是擬聲用字，或同一個字連續三次以上（啊啊啊啊）。
+    ``source_is_sound``：原文本身長得像音效時，叫聲用字（啊、哇、嗚、喔）也算。"""
     letters = _NON_WORD_RE.sub("", output or "")
     if not output or not output.strip():
         return False
     if not letters:
         return True  # 只剩標點（原文只是「Ughh...」這類聲音）
-    return all(char in _SOUND_CHARS for char in letters) or bool(_REPEATED_CHAR_RE.fullmatch(letters))
+    sounds = _SOUND_CHARS | _SHOUT_CHARS if source_is_sound else _SOUND_CHARS
+    return all(char in sounds for char in letters) or bool(_REPEATED_CHAR_RE.fullmatch(letters))
 
 
 _JA_PUNCT_RE = re.compile(r"[\s!?！？、。，,.「」『』（）()]+")
@@ -291,7 +296,8 @@ class ChineseTargetTranslator(Translator):
                 if (
                     self.sound_skip_enabled()
                     and self.sound_skip_allowed(texts[index], language)
-                    and (is_skip_output(output) or is_onomatopoeia_output(output))
+                    # 日文原文到這裡已經確定長得像音效（sound_skip_allowed），叫聲用字（啊、哇、嗚、喔）也算擬聲詞
+                    and (is_skip_output(output) or is_onomatopoeia_output(output, source_is_sound=language == "ja"))
                 ):
                     # 只有擬聲詞的句子：原文原樣保留、不算失敗；譯文等於原文，所以不會顯示，也不會寫進上下文
                     continue

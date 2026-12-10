@@ -439,6 +439,13 @@ class OfflineTranslator(ChineseTargetTranslator):
         """固定起點視窗只給有固定前綴、KV 快取用得上的 Qwen；Hy-MT 一律是最近 ``context_size`` 句的滑動視窗。"""
         return self.context_enabled() and self.context_window_max() > self.context_size() and not self.is_hymt()
 
+    def _to_target_script(self, text: str, target_language: str) -> str:
+        """Hy-MT3 被要求直接寫繁體，輸出本來就是繁體：只套用台灣慣用字形，不用 ``s2twp``（它會把台灣寫成臺灣、打開改成開啟）。
+        Qwen 常寫簡體或簡繁混雜，照舊整句經過 ``s2twp``。"""
+        if self.is_hymt() and (target_language or "").lower() != "zh":
+            return chinese.to_traditional(text, already_traditional=True)
+        return super()._to_target_script(text, target_language)
+
     def cache_namespace(self, source: str | None) -> str | None:
         """模型、歌詞模式、上下文、擬聲詞略過、不重翻都會改變譯文，快取要分開放，否則切換設定後看到的還是舊譯文。"""
         tags = [
