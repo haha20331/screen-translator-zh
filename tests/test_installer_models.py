@@ -27,10 +27,10 @@ def test_the_catalog_matches_the_models_the_program_knows(catalog):
     assert installer_models.check(catalog) == []
 
 
-def test_only_the_default_model_is_recommended_and_it_is_the_3b(catalog):
+def test_only_the_default_model_is_recommended_and_it_is_hy_mt3(catalog):
     recommended = [model for model in catalog["models"] if model["recommended"]]
 
-    assert [model["name"] for model in recommended] == [registry.DEFAULT_MODEL] == ["qwen2.5-3b-instruct-gguf-q4_k_m"]
+    assert [model["name"] for model in recommended] == [registry.DEFAULT_MODEL] == ["hy-mt3-1.8b-gguf-q8_0"]
 
 
 def test_a_catalog_that_drifts_from_the_registry_is_reported(catalog):
@@ -66,10 +66,10 @@ def test_every_download_is_verified_has_a_size_and_belongs_to_one_component(cata
 
 
 def test_the_installer_offers_exactly_the_four_models(catalog):
-    """使用者 2026-10-22 決定：只留 1.5B Q8、3B Q4、Qwen3 4B Q4、7B Q4。"""
+    """使用者 2026-10-22 決定只留四個模型；2026-12-10 把 1.5B Q8 換成 Hy-MT3 1.8B Q8_0 並當推薦的預設。"""
     assert [(model["component"], model["name"]) for model in catalog["models"]] == [
+        ("hymt3_1_8b", "hy-mt3-1.8b-gguf-q8_0"),
         ("qwen25_3b", "qwen2.5-3b-instruct-gguf-q4_k_m"),
-        ("qwen25_1_5b", "qwen2.5-1.5b-instruct-gguf-q8_0"),
         ("qwen3_4b", "qwen3-4b-gguf-q4_k_m"),
         ("qwen25_7b", "qwen2.5-7b-instruct-gguf-q4_k_m"),
     ]
@@ -81,7 +81,7 @@ def test_components_list_the_recommended_one_in_the_recommended_type(catalog):
 
     assert len(components) == len(catalog["models"])
     recommended = [line for line in components if "Types: recommended custom" in line]
-    assert len(recommended) == 1 and "qwen25_3b" in recommended[0]
+    assert len(recommended) == 1 and "hymt3_1_8b" in recommended[0]
     assert all(f'ExtraDiskSpaceRequired: {sum(i["size"] for i in m["files"])}' in line for m, line in zip(catalog["models"], components))
 
 
@@ -121,8 +121,9 @@ def test_the_scripts_with_chinese_text_have_a_bom_so_windows_reads_them_as_utf8(
 
 
 def test_the_generated_models_come_before_the_code_section_and_the_license_prompt_names_the_3b(script, catalog):
+    """研究授權的提示只給 Qwen2.5 3B（Hy-MT3 是 Apache-2.0，不必確認）。"""
     assert script.index('#include "generated\\models.inc"') < script.index("\n[Code]\n")
-    component = next(model["component"] for model in catalog["models"] if model["name"] == registry.DEFAULT_MODEL)
+    component = next(model["component"] for model in catalog["models"] if model["name"] == "qwen2.5-3b-instruct-gguf-q4_k_m")
     assert f"ResearchLicenseComponent = 'models\\{component}'" in script
 
 
@@ -148,8 +149,10 @@ def test_the_test_server_serves_every_file_of_the_catalog(catalog, tmp_path):
         for item in [*model["files"], model["license_file"]]
     }
     assert set(routes) == wanted
-    path = f'/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/{registry.MODELS[registry.DEFAULT_MODEL]["revision"]}/qwen2.5-3b-instruct-q4_k_m.gguf'
-    assert routes[path][0] == tmp_path / registry.DEFAULT_MODEL / "qwen2.5-3b-instruct-q4_k_m.gguf"
+    path = f'/tencent/Hy-MT3-1.8B-GGUF/resolve/{registry.MODELS[registry.DEFAULT_MODEL]["revision"]}/Hy-MT3-1.8B-Q8_0.gguf'
+    assert routes[path][0] == tmp_path / registry.DEFAULT_MODEL / "Hy-MT3-1.8B-Q8_0.gguf"
+    license_path = f'/tencent/Hy-MT3-1.8B-GGUF/resolve/{registry.MODELS[registry.DEFAULT_MODEL]["revision"]}/LICENSE.txt'
+    assert routes[license_path][0] == tmp_path / registry.DEFAULT_MODEL / "LICENSE.txt"  # Hy-MT3 的授權檔叫 LICENSE.txt
 
 
 # ----------------------------------------------------------------------------- 授權檔收集

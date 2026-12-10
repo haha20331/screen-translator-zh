@@ -134,7 +134,7 @@ class SettingsGlyph(QLabel):
 
 # 離線翻譯模型的選項：(顯示名稱, model_name)；auto 由翻譯器依硬體挑模型
 OFFLINE_MODEL_CHOICES = (
-    ("自動（一般用 3B，沒有 3B 就用 1.5B）", "auto"),
+    ("自動（用 Hy-MT3，沒有下載就用 Qwen2.5 3B）", "auto"),
     *((model.label, model.name) for model in OFFLINE_MODELS),
 )
 
@@ -1027,8 +1027,9 @@ class SettingsDialog(QWidget):
         for label, name in OFFLINE_MODEL_CHOICES:
             self.combo_offline_model.addItem(label, name)
         self.combo_offline_model.setToolTip(
-            "離線翻譯用哪個「模型」。名字裡的 1.5B、3B、4B、7B 是模型的大小：數字越大，翻得越準，但也越慢、越吃記憶體。\n"
-            "一般電腦用 3B（預設）就好；電腦比較慢就換 1.5B；有獨立顯示卡可以試 7B。\n"
+            "離線翻譯用哪個「模型」。預設是 Hy-MT3 1.8B（翻譯專用模型）；Qwen2.5 是通用模型，靠提示詞翻譯。\n"
+            "名字裡的 3B、4B、7B 是模型的大小：數字越大，通常翻得越準，但也越慢、越吃記憶體。\n"
+            "一般電腦用預設的 Hy-MT3 就好；需要歌詞模式或略過音效字幕（Hy-MT3 目前沒有）可以換 Qwen2.5 3B；有獨立顯示卡可以試 7B。\n"
             f"灰色的選項是還沒下載的模型，{how_to_get('<名稱>')}下載。\n"
             "換了模型，下次翻譯會重新載入，翻譯快取也會自動清空。\n"
             "不確定哪個適合這台電腦，按下面的「測試速度」，會量每個已下載的模型翻一句要多久。\n"
@@ -1066,8 +1067,9 @@ class SettingsDialog(QWidget):
         self.chk_skip_sounds = QCheckBox("略過只有擬聲詞（音效、笑聲、狀聲詞）的句子，不翻譯也不顯示")
         self.chk_skip_sounds.setToolTip(
             "原文只是「ドン！」「ガシャーン」「Boom!」「ははは」這類聲音時，不翻成「砰」「哈哈」，也不顯示。\n"
-            "由模型判斷（實測約 85～90% 的音效會被略過，一般句子沒有被誤略過），"
+            "Qwen 由模型判斷（實測約 85～90% 的音效會被略過，一般句子沒有被誤略過），"
             "再把「譯文全是擬聲用字」的結果（汪汪、砰、哈哈）也濾掉。\n"
+            "預設的 Hy-MT3 不會自己回報略過，只剩後面這一步的過濾（還沒有量過能擋掉多少）。\n"
             "日文原文要像音效（片假名、長音、促音、重複）才會略過，「またね」「はい」這類一般短句不受影響。"
         )
         self.chk_retry_non_chinese = QCheckBox("避免譯文夾雜外文、不是中文時重翻（推薦）")
@@ -1090,9 +1092,17 @@ class SettingsDialog(QWidget):
         )
         self.chk_lyrics_mode = QCheckBox("歌詞模式：告訴模型這是歌詞，譯得較通順有詩意")
         _llm_only = "只對「離線翻譯」有效；線上服務不支援。"
-        self.chk_use_context.setToolTip("把最近翻好的句子（原文與譯文）當成前文交給模型，代名詞與語氣會前後一致。\n" + _llm_only)
-        self.spin_context_size.setToolTip("重新開始記前文時記住前幾句，預設 2。之後前文會一路增加到 8 句再重新開始（固定起點視窗，翻譯比較快）。句子越多每次翻譯越慢。")
-        self.chk_lyrics_mode.setToolTip("歌詞常是片段、有意象，用歌詞的提示與示範讓模型意譯而不是逐字直譯。\n" + _llm_only)
+        self.chk_use_context.setToolTip(
+            "把最近翻好的句子當成前文交給模型，代名詞與語氣會前後一致。Qwen 放原文與譯文；Hy-MT3 只放前幾句的原文。\n" + _llm_only
+        )
+        self.spin_context_size.setToolTip(
+            "重新開始記前文時記住前幾句，預設 2。Qwen 之後前文會一路增加到 8 句再重新開始（固定起點視窗，翻譯比較快）；"
+            "Hy-MT3 一律只記最近這幾句。句子越多每次翻譯越慢。"
+        )
+        self.chk_lyrics_mode.setToolTip(
+            "歌詞常是片段、有意象，用歌詞的提示與示範讓模型意譯而不是逐字直譯。\n"
+            "預設的 Hy-MT3 還沒有歌詞模式，這個選項只對 Qwen 系列有作用。\n" + _llm_only
+        )
         self.chk_use_context.toggled.connect(self.spin_context_size.setEnabled)
 
         form.addRow("輸入語言", self.combo_source)
@@ -1744,7 +1754,7 @@ class SettingsDialog(QWidget):
         self.lbl_model_folders.setText(
             "翻譯模型放在下面的資料夾，每個模型一個子資料夾、裡面放 .gguf 檔，例如 "
             f"{folders[0] / '模型名稱' / '檔名.gguf'}：\n" + "\n".join(lines)
-            + "\n自訂的模型請用 Qwen 系列的 GGUF 檔；其他種類的模型可能翻不好。"
+            + "\n自訂的模型請用 Qwen 系列的 GGUF 檔；資料夾名稱以 hy-mt 開頭的會當成 Hy-MT 翻譯模型；其他種類的模型可能翻不好。"
         )
         found = discover_models(self._model_dir)
         if not found:
@@ -1753,7 +1763,7 @@ class SettingsDialog(QWidget):
             status = f"找到 {len(found)} 個模型。"
             name = self.combo_offline_model.currentData()
             if name == "auto":
-                status += "目前選「自動」：一般用 3B，沒有 3B 就用 1.5B；有獨立顯示卡又裝了 7B 時會改用 7B。"
+                status += "目前選「自動」：用 Hy-MT3，沒有下載 Hy-MT3 但有 Qwen2.5 3B 就用 3B。"
             elif name:
                 file = find_model_file(str(name), self._model_dir)
                 status += f"目前選的模型檔案：{file}" if file else f"目前選的模型「{name}」找不到檔案。"
@@ -1935,7 +1945,7 @@ class SettingsDialog(QWidget):
         self.btn_speed_test.setToolTip(
             "用 3 句測資（日文一般、日文歌詞、英文），依序載入每個已下載的模型，量這台電腦翻一句要多久。\n"
             "只算「熱機之後」的推論時間：先預熱（載入、算好固定前綴），再翻一輪不計時，之後計時三輪取中位數。\n"
-            "測試時會載入各模型（1.5B 到 7B），電腦會比較忙，請先停止即時監控；結果會存起來。"
+            "測試時會載入各模型（1.8B 到 7B），電腦會比較忙，請先停止即時監控；結果會存起來。"
         )
         self.btn_speed_test.clicked.connect(self._on_speed_test)
         self.lbl_speed_test = QLabel()

@@ -398,7 +398,8 @@ def test_only_a_named_gpu_is_passed_to_the_engine(tmp_path, monkeypatch):
     assert _LoadedEngine.created == [{"gpu_layers": 0}] and cpu.device == "cpu" and cpu.device_name == ""
 
 
-def test_auto_picks_the_large_model_only_when_the_chosen_device_can_hold_it(monkeypatch, tmp_path):
+def test_auto_never_picks_the_large_model_whatever_device_is_chosen(monkeypatch, tmp_path):
+    """2026-12-10 起 auto 一律是預設的 Hy-MT3（舊版「顯示卡放得下就自動用 7B」的規則拿掉了）；7B 只能手動選。"""
     monkeypatch.setattr(llama_backend, "gpu_offload_supported", lambda: True)
     monkeypatch.setattr(llama_backend, "gpu_devices", lambda: [_device(NVIDIA, DISCRETE, 8 * GIB), _device(INTEL, INTEGRATED, 7 * GIB)])
     monkeypatch.setattr(offline_translator, "llama_model_available", lambda name, model_dir="": True)
@@ -406,10 +407,8 @@ def test_auto_picks_the_large_model_only_when_the_chosen_device_can_hold_it(monk
     def chosen(**offline):
         return _translator(model_name="auto", **offline).resolved_model_name()
 
-    assert chosen(gpu_device="auto") == offline_translator.LARGE_MODEL_NAME
-    assert chosen(gpu_device=NVIDIA) == offline_translator.LARGE_MODEL_NAME
-    assert chosen(gpu_device=INTEL) == offline_translator.DEFAULT_MODEL_NAME  # 內顯放不下 7B
-    assert chosen(gpu_device="cpu") == offline_translator.DEFAULT_MODEL_NAME
+    for device in ("auto", NVIDIA, INTEL, "cpu"):
+        assert chosen(gpu_device=device) == offline_translator.DEFAULT_MODEL_NAME
 
 
 def test_the_speed_test_follows_the_chosen_device(monkeypatch):
@@ -603,7 +602,7 @@ def test_the_speed_test_measures_the_device_shown_in_the_menu(qapp, monkeypatch,
     started: list[dict] = []
     monkeypatch.setattr("ui.settings_dialog._speed_test_thread", lambda section, models, cancel, messages, store: started.append(section))
     monkeypatch.setattr(OfflineTranslator, "availability_reason", classmethod(lambda cls: None))
-    monkeypatch.setattr("ui.settings_dialog.llama_model_available", lambda name, model_dir="": name == "qwen2.5-1.5b-instruct-gguf-q8_0")
+    monkeypatch.setattr("ui.settings_dialog.llama_model_available", lambda name, model_dir="": name == "hy-mt3-1.8b-gguf-q8_0")
     monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.StandardButton.Yes)
 
     dialog._on_speed_test()

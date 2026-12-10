@@ -1,22 +1,24 @@
-"""離線翻譯：Qwen2.5-Instruct（llama.cpp，GGUF）把英文、日文翻成繁體中文，不連網。
+"""離線翻譯：llama.cpp（GGUF）把英文、日文翻成繁體中文，不連網。
 
-為什麼用指令模型而不是專用翻譯模型（評估結果見 docs/PLAN.md 4.5）：
-- ``Helsinki-NLP/opus-mt-ja-zh`` 並不存在；經英文轉譯（ja→en→zh）會產生幻覺。
-- NLLB-200（600M / 1.3B）對字幕、遊戲對白這類短句常誤譯，詞表缺字還會輸出 ``⁇``，已不再使用。
-- Qwen2.5-Instruct 加上示範（few-shot）後穩定且自然。
+預設模型是騰訊 Hy-MT3-1.8B（翻譯專用模型，Q8_0，Apache-2.0，可以隨程式散布）：2026-12 在真實字幕與自寫題庫上盲測
+比 Qwen2.5 3B 的提示詞管線好（評測見 experiments/MT_MODEL_COMPARISON.md），人工複選也一致。Hy-MT 用官方的簡短指令
+（``hymt_prompt.py``），沒有系統提示詞與示範，所以沒有歌詞模式、也不會略過擬聲詞（之後調提示詞時再補）；其餘輔助功能照舊。
+Qwen2.5-Instruct（3B／7B）與 Qwen3 4B 仍可在設定頁選用，它們靠系統提示詞加示範（few-shot）翻譯，有歌詞模式與略過擬聲詞。
 
-引擎是 llama.cpp（``llama_backend.py``）：CPU 上每句約 0.4 秒（1.5B Q8_0）、0.55 秒（3B Q4_K_M），
-比先前的 CTranslate2 快 2～3 倍，品質沒有明顯差異（見 docs/PLAN.md 9.2.7），所以只留這一個引擎。模型有大小之分
-（1.5B／3B／4B／7B，見 ``OFFLINE_MODELS``），``model_name`` 設成其中一個；預設 ``auto``：有獨立顯示卡（可用顯示卡記憶體
-至少 5.5 GB）且放了 7B 就用 7B，否則用 3B Q4_K_M（真實字幕上和 7B 差不多，只要一半的時間與記憶體），沒有下載 3B 時退回 1.5B Q8_0
-（Apache-2.0，可以隨程式散布；3B 是 Qwen Research License，只能請使用者自己下載）。
+先前評估過、不再使用的做法（見 docs/PLAN.md 4.5）：``Helsinki-NLP/opus-mt-ja-zh`` 並不存在，經英文轉譯（ja→en→zh）
+會產生幻覺；NLLB-200（600M / 1.3B）對字幕、遊戲對白這類短句常誤譯，詞表缺字還會輸出 ``⁇``。
+
+引擎是 llama.cpp（``llama_backend.py``）：比先前的 CTranslate2 快 2～3 倍，品質沒有明顯差異（見 docs/PLAN.md 9.2.7），
+所以只留這一個引擎。``model_name`` 設成 ``OFFLINE_MODELS`` 裡的一個；預設 ``auto``：用 Hy-MT3 Q8_0，
+沒有下載時退回 Qwen2.5 3B Q4_K_M（舊版的預設；Qwen Research License，只能請使用者自己下載）。
 
 三個可勾選的輔助功能（設定在 ``translation`` 區段，即時生效、不必重新載入模型）：
 - ``use_context``（預設開）：把已翻好的原文與譯文放在提示詞裡當前文，讓代名詞、省略的主語、同一首歌的語氣前後一致。
-  前文用「固定起點視窗」：從錨點一路放到最新一句，長到 ``context_window_max`` 句（預設 8）才重新定錨成最近
+  Qwen 用「固定起點視窗」：從錨點一路放到最新一句，長到 ``context_window_max`` 句（預設 8）才重新定錨成最近
   ``context_size`` 句（預設 2），下一句的提示詞就和上一句共用「前綴 + 前文」，KV 快取能跨句重用（見 ``_context_for``，
   量測見 experiments/CONTEXT_WINDOW.md）。``context_window_max`` 不大於 ``context_size``（例如 0）就是每句往前滑動的滑動視窗。
-- ``lyrics_mode``：告訴模型這是歌詞，改用歌詞的系統提示與示範（較自然、有詩意，不逐字直譯）。
+  Hy-MT 沒有固定前綴（KV 快取用不上），而且評測用的是最近 ``context_size`` 句原文的滑動視窗（不放譯文），所以一律用滑動視窗。
+- ``lyrics_mode``：告訴模型這是歌詞，改用歌詞的系統提示與示範（較自然、有詩意，不逐字直譯）。只有 Qwen 系列有作用，Hy-MT 還沒有。
 - ``retry_non_chinese``（預設開）：生成的當下就擋掉外文、原文沒有的英文字母與字間空格（``token_filter``），
   模型選不到這些字，大多數句子就不必重翻；仍然不是中文（殘留日文假名、不該略過的句子被回報略過）時，
   再改用取樣重翻；關閉就完全不干涉，只進模型一次，翻出什麼就輸出什麼（較快）。
@@ -36,12 +38,14 @@ from pathlib import Path
 from typing import NamedTuple
 
 from app.logger import get_logger
-from services.translation import llama_backend
+from services.translation import hymt_prompt, llama_backend
 from services.translation.base import TranslationError, TranslationInterrupted, register_translator
 from services.translation.model_names import (
+    HYMT,
     answer_prefix,
     display_name,
     how_to_get,
+    model_family,
     model_tag,
     prompt_style,
     strip_thinking,
@@ -69,23 +73,19 @@ class OfflineModel(NamedTuple):
     label: str  # 設定畫面顯示的名稱
 
 
-# 可選的模型，由小到大：Qwen2.5-Instruct 的 1.5B Q8_0／3B Q4_K_M／7B Q4_K_M 與 Qwen3 4B Q4_K_M（取得方式見 scripts/fetch_translation_models.py）
+# 可選的模型，由小到大：Hy-MT3 1.8B Q8_0、Qwen2.5-Instruct 的 3B Q4_K_M／7B Q4_K_M 與 Qwen3 4B Q4_K_M（取得方式見 scripts/fetch_translation_models.py）
 OFFLINE_MODELS: tuple[OfflineModel, ...] = (
-    OfflineModel("qwen2.5-1.5b-instruct-gguf-q8_0", "Qwen2.5 1.5B（約 1.9 GB）：最小最快，翻得還可以，電腦比較慢時用這個"),
-    OfflineModel("qwen2.5-3b-instruct-gguf-q4_k_m", "Qwen2.5 3B（約 2.1 GB）：推薦，翻得準、速度也不慢，一般電腦夠用"),
+    OfflineModel("hy-mt3-1.8b-gguf-q8_0", "Hy-MT3 1.8B（約 1.9 GB）：推薦，預設用這個；翻譯專用模型，翻得準、用的記憶體少，但還沒有歌詞模式與略過音效字幕"),
+    OfflineModel("qwen2.5-3b-instruct-gguf-q4_k_m", "Qwen2.5 3B（約 2.1 GB）：舊版的預設，有歌詞模式與略過音效字幕，翻得比 Hy-MT3 差一點"),
     OfflineModel("qwen3-4b-gguf-q4_k_m", "Qwen3 4B（約 2.5 GB）：比 3B 再大一點，更準但更慢"),
-    OfflineModel("qwen2.5-7b-instruct-gguf-q4_k_m", "Qwen2.5 7B（約 4.7 GB）：最準，但很慢、要約 7 GB 記憶體，有獨立顯示卡時才建議用"),
+    OfflineModel("qwen2.5-7b-instruct-gguf-q4_k_m", "Qwen2.5 7B（約 4.7 GB）：很慢、要約 7 GB 記憶體，有獨立顯示卡時才建議用"),
 )
 # 提示詞的版本：改了系統提示詞或示範，譯文就會不同；快取鍵帶著版本，舊提示詞留下的譯文不會被當成新的
 PROMPT_VERSION = 6  # 6：Qwen2.5 系列（中文提示詞）的日文歌詞示範加 13 句：倒裝、句尾「けど」、日文夾英文（experiments/HISTORY_PROMPT_TUNING.md）；5：Qwen2.5 系列改用中文提示詞（Qwen3 維持英文）、譯文後處理（頓號、新字體、觸摸、SKIP 混入、客套回覆）；4：歌詞提示詞要求用白話文、不要文言文；3：生成時擋掉外文、原文沒有的英文字母與字間空格（見 token_filter）
-# 預設：真實字幕上和 7B 差不多準，速度與記憶體只要一半。授權是 Qwen Research License，不隨程式散布，使用者自己下載
-DEFAULT_MODEL_NAME = "qwen2.5-3b-instruct-gguf-q4_k_m"
-# 備用：Apache-2.0，可以隨程式散布；沒有下載預設的 3B 時用它
-FALLBACK_MODEL_NAME = "qwen2.5-1.5b-instruct-gguf-q8_0"
-LARGE_MODEL_NAME = "qwen2.5-7b-instruct-gguf-q4_k_m"
-# auto 自動改用 7B 的條件之一：獨立顯示卡的可用顯示卡記憶體至少這麼多（7B Q4_K_M 約 4.7 GB，再加上快取與緩衝）。
-# 內顯與 CPU 共用系統記憶體，7B 要 6～7 GB、又不會變快，所以內顯不算
-LARGE_MODEL_MIN_GPU_BYTES = 5_500_000_000
+# 預設：盲測與人工複選都比 Qwen2.5 3B 管線好，記憶體少約 1.8 GB；Apache-2.0，可以隨程式散布
+DEFAULT_MODEL_NAME = "hy-mt3-1.8b-gguf-q8_0"
+# 備用：沒有下載預設的 Hy-MT3、但已經有舊版預設的 Qwen2.5 3B 時用它（授權是 Qwen Research License，不隨程式散布）
+FALLBACK_MODEL_NAME = "qwen2.5-3b-instruct-gguf-q4_k_m"
 _MAX_HISTORY = 10
 _SKIP_MARKERS = ("[SKIP]", "SKIP")  # 擬聲詞略過的回報標記；沒有英文的原文要擋英文字母，這個標記要放行
 _SAMPLING_SEEDS = (1, 2)  # 重翻用的取樣種子：最多再翻兩次
@@ -352,17 +352,15 @@ class OfflineTranslator(ChineseTargetTranslator):
 
     # ------------------------------------------------------------- 模型選擇
     def resolved_model_name(self) -> str:
-        """實際要用的模型名稱。``auto``：有獨立顯示卡（可用顯示卡記憶體夠）且放了 7B 就用 7B；否則用預設的 3B，
-        沒有 3B 就退回 1.5B Q8_0；兩個都沒有時回傳預設的 3B（找不到模型的錯誤訊息才會指到推薦的那個）。"""
+        """實際要用的模型名稱。``auto``：用預設的 Hy-MT3；沒有下載它、但有舊版預設的 Qwen2.5 3B 就用 3B；
+        兩個都沒有時回傳預設的 Hy-MT3（找不到模型的錯誤訊息才會指到推薦的那個）。"""
         if self._resolved_model is not None:
             return self._resolved_model
         settings = self._settings()
         name = str(settings.get("model_name") or "auto")
         if name == "auto":
             model_dir = str(settings.get("model_dir") or "")
-            if llama_backend.discrete_gpu_free_bytes(self.gpu_choice()) >= LARGE_MODEL_MIN_GPU_BYTES and llama_model_available(LARGE_MODEL_NAME, model_dir):
-                name = LARGE_MODEL_NAME
-            elif not llama_model_available(DEFAULT_MODEL_NAME, model_dir) and llama_model_available(FALLBACK_MODEL_NAME, model_dir):
+            if not llama_model_available(DEFAULT_MODEL_NAME, model_dir) and llama_model_available(FALLBACK_MODEL_NAME, model_dir):
                 name = FALLBACK_MODEL_NAME
             else:
                 name = DEFAULT_MODEL_NAME
@@ -434,8 +432,12 @@ class OfflineTranslator(ChineseTargetTranslator):
             limit = 0
         return max(self.context_size(), min(_MAX_HISTORY, limit))
 
+    def is_hymt(self) -> bool:
+        return model_family(self.resolved_model_name()) == HYMT
+
     def context_window_fixed(self) -> bool:
-        return self.context_enabled() and self.context_window_max() > self.context_size()
+        """固定起點視窗只給有固定前綴、KV 快取用得上的 Qwen；Hy-MT 一律是最近 ``context_size`` 句的滑動視窗。"""
+        return self.context_enabled() and self.context_window_max() > self.context_size() and not self.is_hymt()
 
     def cache_namespace(self, source: str | None) -> str | None:
         """模型、歌詞模式、上下文、擬聲詞略過、不重翻都會改變譯文，快取要分開放，否則切換設定後看到的還是舊譯文。"""
@@ -493,7 +495,7 @@ class OfflineTranslator(ChineseTargetTranslator):
         size, limit = self.context_size(), self.context_window_max()
         with self._history_lock:
             recent = [e for e in self._history if now - e.timestamp <= ttl and e.source != text]
-            if limit <= size:
+            if limit <= size or self.is_hymt():
                 self._context_anchor = None
                 return recent[-size:]
             window = self._window_from_anchor(recent) if key == self._context_key else None
@@ -666,9 +668,13 @@ class OfflineTranslator(ChineseTargetTranslator):
         （``token_filter``），模型選不到這些詞，大多數句子就不必事後重翻；關著時完全不干涉模型的輸出。"""
         max_tokens = int(self._settings().get("max_new_tokens", 160))
         model = self.resolved_model_name()
-        style = prompt_style(model)  # Qwen2.5 系列：中文提示詞；Qwen3：英文提示詞
-        prefix = static_prompt(language, lyrics, skip, style)
-        opening = answer_prefix(model)  # Qwen3：空的思考區塊，直接寫答案
+        hymt = model_family(model) == HYMT
+        if hymt:  # 翻譯專用模型：沒有固定前綴、沒有示範，歌詞模式與略過擬聲詞用不上（hymt_prompt）
+            prefix, skip = "", False
+        else:
+            style = prompt_style(model)  # Qwen2.5 系列：中文提示詞；Qwen3：英文提示詞
+            prefix = static_prompt(language, lyrics, skip, style)
+            opening = answer_prefix(model)  # Qwen3：空的思考區塊，直接寫答案
         extra = {} if seed is None else {"seed": seed}
         guard = self.retry_enabled()
         if guard:
@@ -682,8 +688,12 @@ class OfflineTranslator(ChineseTargetTranslator):
         for text, context in zip(texts, contexts):
             if interruptible and self.stop_requested():
                 raise TranslationInterrupted()
+            if hymt:
+                prompt = hymt_prompt.build_prompt(text, [entry.source for entry in context])
+            else:
+                prompt = prefix + history_prompt(context, style) + user_prompt(text, language, opening, style)
             raw = self._llama.complete(
-                prefix + history_prompt(context, style) + user_prompt(text, language, opening, style),
+                prompt,
                 max_tokens,
                 prefix,
                 **extra,

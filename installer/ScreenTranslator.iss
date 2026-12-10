@@ -2,11 +2,11 @@
 ;
 ; 程式本體是 PyInstaller 的資料夾輸出（ScreenTranslator.spec）。翻譯模型（GGUF，每個 1.9～4.7 GB）不在安裝程式裡：
 ; 依使用者在「選擇元件」頁的勾選，安裝時從 Hugging Face 下載，並用 SHA-256 驗證（清單：models.json，由
-; scripts/installer_models.py 產生 generated\models.inc）。預設勾選推薦的 Qwen2.5 3B。
+; scripts/installer_models.py 產生 generated\models.inc）。預設勾選推薦的 Hy-MT3 1.8B。
 ;
 ; 用 scripts/build_installer.ps1 建置（它會先檢查清單、產生 models.inc 再呼叫 ISCC）。
 ;
-; 命令列（靜默安裝）：  Setup.exe /VERYSILENT /COMPONENTS="app,models,models\qwen25_3b"   只裝程式：/COMPONENTS="app"
+; 命令列（靜默安裝）：  Setup.exe /VERYSILENT /COMPONENTS="app,models,models\hymt3_1_8b"   只裝程式：/COMPONENTS="app"
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.3.0-beta"

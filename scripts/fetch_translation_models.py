@@ -4,8 +4,8 @@
 （``pip install huggingface_hub``，開發環境已有）::
 
     python scripts/fetch_translation_models.py --list
-    python scripts/fetch_translation_models.py                                  # 預設的 3B Q4_K_M 加上備用的 1.5B Q8_0
-    python scripts/fetch_translation_models.py --model qwen2.5-7b-instruct-gguf-q4_k_m qwen3-4b-gguf-q4_k_m
+    python scripts/fetch_translation_models.py                                  # 預設的 Hy-MT3 1.8B Q8_0
+    python scripts/fetch_translation_models.py --model qwen2.5-3b-instruct-gguf-q4_k_m qwen3-4b-gguf-q4_k_m
 
 來源版本固定在 ``MODELS`` 的 ``revision``，每個模型資料夾附上 ``manifest.json``（來源、授權、SHA-256）
 與原模型的授權檔。公司網路若攔截 Hugging Face 的 HTTPS，設定 ``HTTPS_PROXY`` 指向公司代理，
@@ -20,25 +20,26 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = "qwen2.5-3b-instruct-gguf-q4_k_m"  # 程式預設使用的模型（授權：Qwen Research License，不隨程式散布）
-FALLBACK_MODEL = "qwen2.5-1.5b-instruct-gguf-q8_0"  # 備用（Apache-2.0，可隨程式散布）：沒有下載 3B 時使用
+DEFAULT_MODEL = "hy-mt3-1.8b-gguf-q8_0"  # 程式預設使用的模型（Apache-2.0，可隨程式散布）
 
-# Qwen2.5-Instruct 的 1.5B／3B／7B 加上 Qwen3 4B：越大越準也越慢、越吃記憶體。
+# 騰訊 Hy-MT3 1.8B（翻譯專用）加上 Qwen2.5-Instruct 的 3B／7B 與 Qwen3 4B（通用模型，靠提示詞翻譯）。
 # ``files`` 有多個時是官方分片（llama.cpp 讀第一片就會自動找到其餘的）。
+# ``license_file``：來源倉庫裡授權檔的檔名（預設 LICENSE）。
 MODELS = {
-    "qwen2.5-1.5b-instruct-gguf-q8_0": {
-        "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
-        "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
-        "files": ["qwen2.5-1.5b-instruct-q8_0.gguf"],
+    "hy-mt3-1.8b-gguf-q8_0": {
+        "repo": "tencent/Hy-MT3-1.8B-GGUF",
+        "revision": "02969629feae5b30a9c084179517a5de188f8862",
+        "files": ["Hy-MT3-1.8B-Q8_0.gguf"],
         "license": "Apache-2.0",
-        "note": "備用，沒有 3B 時使用。8 位元量化（約 1.9 GB），最小最快的選擇，Apache-2.0 可隨程式散布。",
+        "license_file": "LICENSE.txt",
+        "note": "預設。翻譯專用模型（1.79B，8 位元量化，約 1.9 GB），102 種語言；盲測與人工複選都比 Qwen2.5 3B 管線好，記憶體少約 1.8 GB。Apache-2.0，可隨程式散布。",
     },
     "qwen2.5-3b-instruct-gguf-q4_k_m": {
         "repo": "Qwen/Qwen2.5-3B-Instruct-GGUF",
         "revision": "7dabda4d13d513e3e842b20f0d435c732f172cbe",
         "files": ["qwen2.5-3b-instruct-q4_k_m.gguf"],
         "license": "Qwen Research License（僅限非商用）",
-        "note": "預設。約 2.1 GB，比 1.5B 準、慢約 1.5 倍，真實字幕上和 7B 差不多。授權不是 Apache-2.0（僅限研究與評估），不隨程式散布，請閱讀隨附的 LICENSE。",
+        "note": "舊版的預設（約 2.1 GB）：有歌詞模式與略過音效字幕。授權不是 Apache-2.0（僅限研究與評估），不隨程式散布，請閱讀隨附的 LICENSE。",
     },
     # Qwen3（混合思考模型；翻譯用非思考模式）：Apache-2.0，連 4B 也可以隨程式散布
     "qwen3-4b-gguf-q4_k_m": {
@@ -87,7 +88,7 @@ def fetch(name: str, out_root: Path, force: bool) -> Path:
         print(f"下載 {info['repo']} / {filename} @ {info['revision'][:8]} …", flush=True)
         downloaded.append(Path(hf_hub_download(info["repo"], filename, revision=info["revision"], local_dir=str(output))))
     try:
-        hf_hub_download(info["repo"], "LICENSE", revision=info["revision"], local_dir=str(output))  # 直接放進模型資料夾
+        hf_hub_download(info["repo"], info.get("license_file", "LICENSE"), revision=info["revision"], local_dir=str(output))  # 直接放進模型資料夾
     except Exception as exc:  # 授權檔下載失敗不該讓模型白下載，但要提醒補上
         print(f"提醒：沒有取得 LICENSE（{exc}），散布前請補上原模型的授權檔。")
     manifest = {
@@ -105,7 +106,7 @@ def fetch(name: str, out_root: Path, force: bool) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--model", nargs="+", default=[DEFAULT_MODEL, FALLBACK_MODEL], choices=sorted(MODELS), help="要取得的模型（可以多個）；預設是 3B 加 1.5B")
+    parser.add_argument("--model", nargs="+", default=[DEFAULT_MODEL], choices=sorted(MODELS), help="要取得的模型（可以多個）；預設是 Hy-MT3 1.8B")
     parser.add_argument("--out", type=Path, default=ROOT / "models" / "translation")
     parser.add_argument("--list", action="store_true", help="列出可取得的模型")
     parser.add_argument("--force", action="store_true", help="已存在時重新下載")

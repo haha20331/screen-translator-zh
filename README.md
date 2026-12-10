@@ -29,8 +29,8 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 
 **2. 新增離線翻譯模型**
 
-- 用 llama.cpp 執行 Qwen2.5／Qwen3 的 GGUF 模型（1.5B 到 7B，預設 3B），翻成繁體中文並轉成台灣用語（OpenCC）；CPU 就能用，有顯示卡（含內顯）時可選用 Vulkan 版減輕 CPU 負擔。
-- 為這些小模型調整的功能：上下文（前兩句）、歌詞模式、略過擬聲詞、生成時擋掉外文、針對 Qwen2.5 的中文提示詞、譯文後處理；提示詞調整的過程與數字見 [PROMPT_TUNING.md](experiments/PROMPT_TUNING.md)。
+- 用 llama.cpp 執行 GGUF 模型：預設是騰訊的翻譯專用模型 Hy-MT3 1.8B，也可以選 Qwen2.5（3B、7B）與 Qwen3 4B；翻成繁體中文並轉成台灣用語（OpenCC）；CPU 就能用，有顯示卡（含內顯）時可選用 Vulkan 版減輕 CPU 負擔。
+- 為這些小模型調整的功能：上下文（前兩句）、歌詞模式、略過擬聲詞、生成時擋掉外文、針對 Qwen2.5 的中文提示詞、譯文後處理；提示詞調整的過程與數字見 [PROMPT_TUNING.md](experiments/PROMPT_TUNING.md)。預設的 Hy-MT3 目前用官方的簡短指令，**還沒有歌詞模式與略過擬聲詞**（只有 Qwen 系列有），提示詞之後再調；為什麼選它見 [MT_MODEL_COMPARISON.md](experiments/MT_MODEL_COMPARISON.md)。
 - 設定頁可選模型，並有「測試速度」；各模型的速度與品質比較見 [MODEL_COMPARISON.md](experiments/MODEL_COMPARISON.md)。
 
 **3. 其他**
@@ -49,7 +49,7 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 | **本分支新增的程式** | `services/ocr/rapidocr_ocr.py`（RapidOCR）、`services/translation/` 下的 `offline_translator.py`、`offline_common.py`、`llama_backend.py`、`token_filter.py`、`model_names.py`、`speed_test.py`（離線翻譯）、`services/transcript*.py` 與 `app/transcript_mixin.py`（文字輸出）、`app/model_loading_mixin.py`（模型載入提示）、`utils/stability.py`（字幕穩定化）、`utils/chinese.py`（繁體與後處理）、`utils/window_affinity.py`、`ui/translation_panel.py`、`scripts/`、`installer/`、`ScreenTranslator.spec`，以及 30 多個新增的測試檔 |
 | **本分支大幅修改的上游檔案** | `ui/settings_dialog.py`、`app/monitor_mixin.py`、`app/config.py`、`app/settings_mixin.py`、`app/pipeline_mixin.py`、`app/capture_mixin.py`、`workers/translation_worker.py`、`ui/overlay_manager.py`、`ui/main_window.py`、`utils/layout_utils.py`、`utils/language_utils.py` |
 | **移除的上游部分** | 自動更新器、PaddleOCR 元件下載器、Authenticode 驗證、**所有線上翻譯服務與它們的金鑰設定**（Google、DeepL、OpenAI 相容、百度、有道、Azure、MyMemory）、上游的發佈流程與社群檔案，詳見 [UPSTREAM.md](docs/UPSTREAM.md) |
-| **第三方元件與模型** | PySide6、onnxruntime、RapidOCR（PP-OCR 模型）、llama.cpp、OpenCC 等；翻譯模型是 Alibaba Cloud 的 Qwen（官方 GGUF，不經轉換）。授權逐項列在 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) |
+| **第三方元件與模型** | PySide6、onnxruntime、RapidOCR（PP-OCR 模型）、llama.cpp、OpenCC 等；翻譯模型是騰訊的 Hy-MT3（預設）與 Alibaba Cloud 的 Qwen（都是官方 GGUF，不經轉換）。授權逐項列在 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) |
 | **開發方式** | 本分支的修改由專案作者與 Claude Code（Anthropic）協作完成，提交紀錄的 `Co-Authored-By` 有標註 |
 
 想看這個分支相對上游改了什麼：`git diff 8be289b HEAD`（`8be289b` 是原樣匯入的上游版本）。
@@ -65,10 +65,10 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 1. 雙擊下載的 `ScreenTranslator-<版本>-Setup.exe`。Windows 若顯示「Windows 已保護您的電腦」，按「**其他資訊**」→「**仍要執行**」（安裝程式沒有程式碼簽章，下面有說明）。
 2. 勾選同意授權合約後按「下一步」。安裝資料夾預設在你的使用者資料夾底下（`%LOCALAPPDATA%\Programs\ScreenTranslator`），不需要系統管理員權限，不想改就直接下一步。
 3. 在「**選擇元件**」頁選要裝什麼：
-   - **建議安裝**（預設）：程式加 Qwen2.5 3B 翻譯模型（約 2.1 GB，需要網路）。
+   - **建議安裝**（預設）：程式加 Hy-MT3 1.8B 翻譯模型（約 1.9 GB，需要網路）。
    - **只安裝程式**：不下載模型，之後自己補（見下面）。
    - **自訂**：自己勾選要下載哪些模型，可以多選。
-   勾了 3B 時，安裝程式會多跳出一個確認視窗，按「是」才會繼續下載。
+   勾了 Qwen2.5 3B 時，安裝程式會多跳出一個確認視窗（它的授權限研究與評估），按「是」才會繼續下載。
 4. 「選擇附加工作」頁可以勾選建立桌面捷徑，再按「下一步」、「安裝」。安裝程式會下載你勾選的模型並驗證檔案是否正確（網路慢時要等一陣子，驗證不過會整個取消安裝，不會留下半套檔案）。
 5. 安裝完成，勾著「啟動 Screen Translator」按「完成」就會開啟程式。以後從開始功能表的「Screen Translator」開啟。
 
@@ -81,18 +81,18 @@ Windows 桌面上的即時字幕翻譯工具：在畫面上框一塊區域，程
 4. 原文、譯文與座標會存進 `%LOCALAPPDATA%\ScreenTranslator\output\<日期>.txt`，系統匣選單的「開啟輸出資料夾」可以直接打開。
 5. 在「設定 → 翻譯」可以換模型、選用 CPU 或顯示卡、用「測試速度」比較各模型在你的電腦上跑多快；輸入語言和辨識引擎（OCR）也在設定裡。更多操作見下面的[使用](#使用)。
 
-**可以下載的翻譯模型**（安裝時在「選擇元件」頁勾選，需要網路，下載後會自動檢查檔案有沒有損壞；預設勾選**推薦**的 Qwen2.5 3B）。名字裡的 1.5B、3B、4B、7B 是模型的大小：**數字越大，翻得越準，但也越慢、越吃記憶體**。一般電腦用 3B 就好；電腦比較慢就換 1.5B。
+**可以下載的翻譯模型**（安裝時在「選擇元件」頁勾選，需要網路，下載後會自動檢查檔案有沒有損壞；預設勾選**推薦**的 Hy-MT3 1.8B）。Qwen 名字裡的 3B、4B、7B 是模型的大小：數字越大，通常翻得越準，但也越慢、越吃記憶體。一般電腦用預設的 Hy-MT3 就好。
 
 | 模型 | 大小 | 說明 |
 |---|---|---|
-| **Qwen2.5 3B（推薦）** | 約 2.1 GB | 翻得準、速度也不慢，一般電腦夠用，預設用這個 |
-| Qwen2.5 1.5B | 約 1.9 GB | 最小最快，翻得還可以；電腦比較慢時用，沒有 3B 時程式會自動改用它 |
+| **Hy-MT3 1.8B（推薦）** | 約 1.9 GB | 翻譯專用模型，翻得準、用的記憶體少，預設用這個；還沒有歌詞模式與略過擬聲詞 |
+| Qwen2.5 3B | 約 2.1 GB | 舊版的預設，有歌詞模式與略過擬聲詞，翻得比 Hy-MT3 差一點；沒有下載 Hy-MT3 時程式會自動改用它 |
 | Qwen3 4B | 約 2.5 GB | 比 3B 再大一點，更準但更慢 |
-| Qwen2.5 7B | 約 4.7 GB | 最準，但很慢，要約 6 GB 可用記憶體，有獨立顯示卡時才建議用 |
+| Qwen2.5 7B | 約 4.7 GB | 很慢，要約 6 GB 可用記憶體，有獨立顯示卡時才建議用 |
 
 不確定哪個適合你的電腦，到「設定 → 翻譯」按「測試速度」，會量每個已下載的模型翻一句要多久。各模型的速度與品質比較見 [MODEL_COMPARISON.md](experiments/MODEL_COMPARISON.md)。之後想補下載其他模型，重新執行安裝程式勾選即可（已經裝好的模型不會被刪）。
 
-**自己放模型**也可以：「設定 → 翻譯 → 模型路徑」會寫出放模型的資料夾的完整路徑（沒有任何模型時也會寫）。每個模型一個子資料夾、裡面放 `.gguf` 檔，例如安裝資料夾的 `models\translation\<模型名稱>\`；放進去後按「重新掃描」，它就會出現在「離線翻譯模型」選單的最後面（「自訂：…」）。用「選擇其他資料夾…」可以指定自己的資料夾。自訂的模型請用 Qwen 系列的 GGUF 檔，其他種類的模型可能翻不好。
+**自己放模型**也可以：「設定 → 翻譯 → 模型路徑」會寫出放模型的資料夾的完整路徑（沒有任何模型時也會寫）。每個模型一個子資料夾、裡面放 `.gguf` 檔，例如安裝資料夾的 `models\translation\<模型名稱>\`；放進去後按「重新掃描」，它就會出現在「離線翻譯模型」選單的最後面（「自訂：…」）。用「選擇其他資料夾…」可以指定自己的資料夾。自訂的模型請用 Qwen 系列的 GGUF 檔；資料夾名稱以 `hy-mt` 開頭的會當成 Hy-MT 翻譯模型；其他種類的模型可能翻不好。
 
 **關於「Windows 已保護您的電腦」**：目前的安裝程式沒有程式碼簽章，SmartScreen 可能顯示警告，按「其他資訊 → 仍要執行」。Release 頁面的說明文字和 `.sha256` 檔都有安裝程式的 SHA-256，可以用 PowerShell 核對下載的檔案有沒有損壞或被換過（在放安裝程式的資料夾裡執行）：
 
@@ -148,7 +148,7 @@ Get-Content .\ScreenTranslator-0.3.0-beta-Setup.exe.sha256     # 兩個要完全
 
 - 開發環境、測試與模型下載：[DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 - 打包成安裝程式：[PACKAGING.md](docs/PACKAGING.md)。
-- 設計與開發紀錄：[PLAN.md](docs/PLAN.md)；提示詞調整的過程與數字：[PROMPT_TUNING.md](experiments/PROMPT_TUNING.md)；OCR 與監控速度的實驗數據：[OCR_SPEED.md](experiments/OCR_SPEED.md)；貪婪解碼與取樣解碼的比較：[DECODING_COMPARISON.md](experiments/DECODING_COMPARISON.md)；信心分數能不能用來挑解碼方式：[CONFIDENCE_PROBE.md](experiments/CONFIDENCE_PROBE.md)；從翻譯紀錄找出翻不好的地方並試著用提示詞改善（倒裝、句尾「けど」、日文夾英文）：[HISTORY_PROMPT_TUNING.md](experiments/HISTORY_PROMPT_TUNING.md)。
+- 設計與開發紀錄：[PLAN.md](docs/PLAN.md)；提示詞調整的過程與數字：[PROMPT_TUNING.md](experiments/PROMPT_TUNING.md)；OCR 與監控速度的實驗數據：[OCR_SPEED.md](experiments/OCR_SPEED.md)；貪婪解碼與取樣解碼的比較：[DECODING_COMPARISON.md](experiments/DECODING_COMPARISON.md)；信心分數能不能用來挑解碼方式：[CONFIDENCE_PROBE.md](experiments/CONFIDENCE_PROBE.md)；從翻譯紀錄找出翻不好的地方並試著用提示詞改善（倒裝、句尾「けど」、日文夾英文）：[HISTORY_PROMPT_TUNING.md](experiments/HISTORY_PROMPT_TUNING.md)；4B 以下的翻譯專用模型（Hy-MT、MiLMMT、TranslateGemma 等）與目前 3B 管線的比較：[MT_MODEL_COMPARISON.md](experiments/MT_MODEL_COMPARISON.md)。
 - 只在 CPU 上跑就夠用；有顯示卡（含內顯）時可以用 GPU 減輕 CPU 負擔。安裝版同時附 CPU 版與 GPU 版（Vulkan）的 llama.cpp，啟動時自動選（這台電腦沒有 Vulkan 就用 CPU 版）；設定 → 翻譯 →「運算裝置」可以隨時選用 CPU、自動、或指定哪一顆 GPU，不必重裝，那裡也會列出這台電腦有哪些顯示卡。從原始碼執行的話，GPU 版要自己裝，見 `requirements/requirements-vulkan.txt`。
 
 ## 授權

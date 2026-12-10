@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,6 @@ from services.translation.offline_translator import (
     _SHOTS,
     DEFAULT_MODEL_NAME,
     FALLBACK_MODEL_NAME,
-    LARGE_MODEL_MIN_GPU_BYTES,
-    LARGE_MODEL_NAME,
     OFFLINE_MODELS,
     OfflineTranslator,
     build_prompt,
@@ -28,6 +27,8 @@ from services.translation.offline_translator import (
     user_prompt,
 )
 from utils import chinese
+
+SEVEN_B = "qwen2.5-7b-instruct-gguf-q4_k_m"
 
 
 def _translator(**offline) -> OfflineTranslator:
@@ -143,10 +144,10 @@ def test_a_folder_without_a_gguf_file_is_ignored(tmp_path, monkeypatch):
 
 def test_a_split_model_is_loaded_through_its_first_part(tmp_path, monkeypatch):
     models = _isolate(tmp_path, monkeypatch)
-    _make_gguf(models / LARGE_MODEL_NAME, "qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf")
-    first = _make_gguf(models / LARGE_MODEL_NAME, "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf")
+    _make_gguf(models / SEVEN_B, "qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf")
+    first = _make_gguf(models / SEVEN_B, "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf")
 
-    assert _translator(model_name=LARGE_MODEL_NAME).llama_model_path() == first  # llama.cpp 讀第一片會自動找其餘的
+    assert _translator(model_name=SEVEN_B).llama_model_path() == first  # llama.cpp 讀第一片會自動找其餘的
 
 
 def test_missing_model_error_lists_search_locations_and_how_to_get_it(tmp_path, monkeypatch):
@@ -174,42 +175,37 @@ def test_the_installed_program_points_to_the_installer_instead_of_a_script_it_do
 
 
 # ----------------------------------------------------------------------------- 模型選擇
-def test_auto_uses_the_3b_default_then_falls_back_to_the_1_5b_that_can_ship_with_the_program(tmp_path, monkeypatch):
+def test_auto_uses_hy_mt3_then_falls_back_to_the_old_3b_default(tmp_path, monkeypatch):
     models = _isolate(tmp_path, monkeypatch)
     monkeypatch.setattr(llama_backend, "gpu_offload_supported", lambda: False)
 
     # 什麼都沒有：指向推薦的預設，找不到模型的錯誤訊息才會叫使用者下載它
-    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME == "qwen2.5-3b-instruct-gguf-q4_k_m"
+    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME == "hy-mt3-1.8b-gguf-q8_0"
     _make_gguf(models / FALLBACK_MODEL_NAME)
-    assert FALLBACK_MODEL_NAME == "qwen2.5-1.5b-instruct-gguf-q8_0"
-    assert _translator().resolved_model_name() == FALLBACK_MODEL_NAME  # 沒下載 3B（3B 不隨程式散布）：用備用的 1.5B
+    assert FALLBACK_MODEL_NAME == "qwen2.5-3b-instruct-gguf-q4_k_m"
+    assert _translator().resolved_model_name() == FALLBACK_MODEL_NAME  # 沒下載 Hy-MT3、但有舊版預設的 3B：用 3B
     _make_gguf(models / DEFAULT_MODEL_NAME)
-    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME  # 兩個都有：用預設的 3B
+    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME  # 兩個都有：用預設的 Hy-MT3
 
 
-def test_auto_uses_the_large_model_only_with_a_discrete_gpu_that_has_room_and_the_model_file(tmp_path, monkeypatch):
+@pytest.mark.parametrize("free", [8_000_000_000, 0])
+def test_auto_never_picks_the_7b_even_with_a_big_discrete_gpu(tmp_path, monkeypatch, free):
+    """2026-12-10 起預設是 Hy-MT3：舊版「有獨立顯示卡又放了 7B 就自動用 7B」的規則拿掉，7B 只能手動選。"""
     models = _isolate(tmp_path, monkeypatch)
     monkeypatch.setattr(llama_backend, "available", lambda: True)
-    monkeypatch.setattr(llama_backend, "discrete_gpu_free_bytes", lambda choice="auto": 8_000_000_000)
+    monkeypatch.setattr(llama_backend, "discrete_gpu_free_bytes", lambda choice="auto": free)
+    _make_gguf(models / SEVEN_B)
+
+    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME  # 只有 7B：也不用，錯誤訊息指向預設
     _make_gguf(models / DEFAULT_MODEL_NAME)
-
-    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME  # 有獨立顯示卡但沒放 7B：用預設的
-    _make_gguf(models / LARGE_MODEL_NAME)
-    assert _translator().resolved_model_name() == LARGE_MODEL_NAME  # 有獨立顯示卡且放了 7B：用 7B
-
-    monkeypatch.setattr(llama_backend, "discrete_gpu_free_bytes", lambda choice="auto": 4_000_000_000)
-    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME  # 顯示卡記憶體放不下 7B：不自動用
-    monkeypatch.setattr(llama_backend, "discrete_gpu_free_bytes", lambda choice="auto": LARGE_MODEL_MIN_GPU_BYTES)
-    assert _translator().resolved_model_name() == LARGE_MODEL_NAME  # 剛好夠
-    monkeypatch.setattr(llama_backend, "discrete_gpu_free_bytes", lambda choice="auto": 0)
-    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME  # 只有 CPU 或內顯（內顯和 CPU 共用記憶體，7B 又吃記憶體又慢）：不自動用
+    assert _translator().resolved_model_name() == DEFAULT_MODEL_NAME
 
 
 @pytest.mark.parametrize("supported", [True, False])
 def test_an_integrated_gpu_alone_never_makes_auto_pick_the_7b(tmp_path, monkeypatch, supported):
     models = _isolate(tmp_path, monkeypatch)
     _make_gguf(models / DEFAULT_MODEL_NAME)
-    _make_gguf(models / LARGE_MODEL_NAME)
+    _make_gguf(models / SEVEN_B)
     monkeypatch.setattr(llama_backend, "gpu_offload_supported", lambda: supported)
     monkeypatch.setattr(
         llama_backend, "_query_devices",
@@ -239,10 +235,10 @@ def test_the_choice_is_made_once_per_translator(tmp_path, monkeypatch):
 def test_the_model_list_is_ordered_small_to_large_and_has_distinct_names():
     names = [model.name for model in OFFLINE_MODELS]
 
-    assert len(set(names)) == len(names) and DEFAULT_MODEL_NAME in names and LARGE_MODEL_NAME in names
-    sizes = [float(name.split("-")[1].removesuffix("b")) for name in names]
+    assert len(set(names)) == len(names) and DEFAULT_MODEL_NAME in names and SEVEN_B in names
+    sizes = [float(re.search(r"-(\d+(?:\.\d+)?)b-", name).group(1)) for name in names]
     assert sizes == sorted(sizes)
-    assert [size for size in sizes if size < 3] and [size for size in sizes if size > 3]  # 有比預設更小、更大的可試
+    assert names[0] == DEFAULT_MODEL_NAME and [size for size in sizes if size > sizes[0]]  # 預設最小，有更大的可試
 
 
 def test_every_listed_model_can_be_fetched_by_the_download_script():
@@ -252,16 +248,17 @@ def test_every_listed_model_can_be_fetched_by_the_download_script():
     spec.loader.exec_module(script)
 
     assert {model.name for model in OFFLINE_MODELS} == set(script.MODELS)
-    assert script.DEFAULT_MODEL == DEFAULT_MODEL_NAME and script.FALLBACK_MODEL == FALLBACK_MODEL_NAME
+    assert script.DEFAULT_MODEL == DEFAULT_MODEL_NAME and FALLBACK_MODEL_NAME in script.MODELS
     for info in script.MODELS.values():
         assert info["revision"] and len(info["revision"]) == 40  # 固定版本
         assert all(file.endswith(".gguf") for file in info["files"])
 
 
 def test_the_program_offers_exactly_these_four_models():
-    """使用者 2026-10-22 決定：預設的模型只留這四個（設定的下拉選單、下載腳本、安裝程式都以此為準）。"""
+    """使用者 2026-10-22 決定只留四個模型，2026-12-10 把 Qwen2.5 1.5B 換成 Hy-MT3 1.8B Q8_0 並當預設
+    （設定的下拉選單、下載腳本、安裝程式都以此為準）。"""
     assert [model.name for model in OFFLINE_MODELS] == [
-        "qwen2.5-1.5b-instruct-gguf-q8_0",
+        "hy-mt3-1.8b-gguf-q8_0",
         "qwen2.5-3b-instruct-gguf-q4_k_m",
         "qwen3-4b-gguf-q4_k_m",
         "qwen2.5-7b-instruct-gguf-q4_k_m",
@@ -271,7 +268,8 @@ def test_the_program_offers_exactly_these_four_models():
 @pytest.mark.parametrize(
     ("name", "tag"),
     [
-        ("qwen2.5-1.5b-instruct-gguf-q8_0", "1.5b-q8_0"),
+        ("hy-mt3-1.8b-gguf-q8_0", "hy-mt3-1.8b-q8_0"),
+        ("qwen2.5-3b-instruct-gguf-q4_k_m", "3b-q4_k_m"),
         ("qwen3-4b-gguf-q4_k_m", "qwen3-4b-q4_k_m"),
         ("qwen2.5-7b-instruct-gguf-q4_k_m", "7b-q4_k_m"),
         ("my-own-model", "my-own-model"),
@@ -307,7 +305,7 @@ class _Recorder:
 
 @pytest.fixture
 def translator(monkeypatch):
-    instance = _translator()
+    instance = _translator(model_name="qwen2.5-3b-instruct-gguf-q4_k_m")  # 簡體輸出與詞彙轉換是 Qwen 的情形（Hy-MT3 直接寫繁體）
     recorder = _Recorder(
         {
             "こんにちは": "你好",

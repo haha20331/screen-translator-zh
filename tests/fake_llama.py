@@ -67,9 +67,15 @@ class FakeLlamaEngine:
         return len(self.prompts)
 
 
+# 假引擎解讀的是 Qwen 的 ChatML 提示詞：沒有指定模型時固定用 Qwen2.5 3B，不要讓預設模型（Hy-MT3）改變這些測試的提示詞
+QWEN_MODEL = "qwen2.5-3b-instruct-gguf-q4_k_m"
+
+
 def offline_translator(decode: Callable[[str], str], **section) -> tuple[OfflineTranslator, FakeLlamaEngine]:
-    """離線翻譯器，裝上假引擎（不載入任何模型）。``section`` 放在 translation 區段頂層（use_context 等）。"""
-    instance = OfflineTranslator({"offline": {}, **section})
+    """離線翻譯器，裝上假引擎（不載入任何模型）。``section`` 放在 translation 區段頂層（use_context 等）；
+    ``offline`` 裡沒有指定 ``model_name`` 時用 Qwen2.5 3B。"""
+    offline = {"model_name": QWEN_MODEL, **section.pop("offline", {})}
+    instance = OfflineTranslator({"offline": offline, **section})
     engine = FakeLlamaEngine(decode)
     instance._llama = engine
     return instance, engine

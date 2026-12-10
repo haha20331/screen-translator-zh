@@ -3,10 +3,31 @@
   "host": "https://huggingface.co",
   "models": [
     {
+      "name": "hy-mt3-1.8b-gguf-q8_0",
+      "component": "hymt3_1_8b",
+      "label": "Hy-MT3 1.8B（推薦）：約 1.9 GB，翻譯專用模型，翻得準、用的記憶體少，一般電腦夠用",
+      "recommended": true,
+      "license": "Apache-2.0",
+      "repo": "tencent/Hy-MT3-1.8B-GGUF",
+      "revision": "02969629feae5b30a9c084179517a5de188f8862",
+      "files": [
+        {
+          "name": "Hy-MT3-1.8B-Q8_0.gguf",
+          "size": 1908528448,
+          "sha256": "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8"
+        }
+      ],
+      "license_file": {
+        "name": "LICENSE.txt",
+        "size": 9673,
+        "sha256": "974b62424d5627567283a4808181293e3ea53894cea7e75341d8e9f5f1b874cc"
+      }
+    },
+    {
       "name": "qwen2.5-3b-instruct-gguf-q4_k_m",
       "component": "qwen25_3b",
-      "label": "Qwen2.5 3B（推薦）：約 2.1 GB，翻得準、速度也不慢，一般電腦夠用",
-      "recommended": true,
+      "label": "Qwen2.5 3B：約 2.1 GB，舊版的預設，有歌詞模式與略過音效字幕，翻得比 Hy-MT3 差一點",
+      "recommended": false,
       "license": "Qwen Research License（僅限非商用）",
       "repo": "Qwen/Qwen2.5-3B-Instruct-GGUF",
       "revision": "7dabda4d13d513e3e842b20f0d435c732f172cbe",
@@ -21,27 +42,6 @@
         "name": "LICENSE",
         "size": 7388,
         "sha256": "ef52482bb785733093dc9a2e8edd8e764c77d12d8e9d8f10a80c9b547d32d0f9"
-      }
-    },
-    {
-      "name": "qwen2.5-1.5b-instruct-gguf-q8_0",
-      "component": "qwen25_1_5b",
-      "label": "Qwen2.5 1.5B：約 1.9 GB，最小最快，翻得還可以，電腦比較慢時用",
-      "recommended": false,
-      "license": "Apache-2.0",
-      "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
-      "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
-      "files": [
-        {
-          "name": "qwen2.5-1.5b-instruct-q8_0.gguf",
-          "size": 1894532128,
-          "sha256": "d7efb072e7724d25048a4fda0a3e10b04bdef5d06b1403a1c93bd9f1240a63c8"
-        }
-      ],
-      "license_file": {
-        "name": "LICENSE",
-        "size": 11343,
-        "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e"
       }
     },
     {
@@ -68,7 +68,7 @@
     {
       "name": "qwen2.5-7b-instruct-gguf-q4_k_m",
       "component": "qwen25_7b",
-      "label": "Qwen2.5 7B：約 4.7 GB，最準但很慢，要約 6 GB 可用記憶體，有獨立顯示卡時才建議用",
+      "label": "Qwen2.5 7B：約 4.7 GB，很慢，要約 6 GB 可用記憶體，有獨立顯示卡時才建議用",
       "recommended": false,
       "license": "Apache-2.0",
       "repo": "Qwen/Qwen2.5-7B-Instruct-GGUF",

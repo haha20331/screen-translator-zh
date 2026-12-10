@@ -62,6 +62,8 @@ def check(catalog: dict) -> list[str]:
                 problems.append(f"{model['name']}：{key} 與 fetch_translation_models.py 不同")
         if [item["name"] for item in model["files"]] != info["files"]:
             problems.append(f"{model['name']}：檔案名稱與 fetch_translation_models.py 不同")
+        if model["license_file"]["name"] != info.get("license_file", "LICENSE"):
+            problems.append(f"{model['name']}：授權檔的檔名與 fetch_translation_models.py 不同")
         for item in [*model["files"], model["license_file"]]:
             if not _SHA256.fullmatch(item.get("sha256", "")):
                 problems.append(f"{model['name']}/{item['name']}：SHA-256 格式不對")

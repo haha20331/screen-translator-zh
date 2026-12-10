@@ -34,8 +34,8 @@
 ## 安裝程式做了什麼
 
 - **每位使用者安裝**（預設 `%LOCALAPPDATA%\Programs\ScreenTranslator`），不需要系統管理員權限；介面是繁體中文。需要 Windows 10 1809 以上、64 位元。
-- **選擇元件頁**有三種預設：「建議安裝」（程式＋3B）、「只安裝程式」、「自訂」；自訂時可以勾選任意個模型。勾選 3B 時會多一個提示，說明它的授權（Qwen Research License，只能研究與評估），要使用者按「是」才繼續下載。
-- **下載與驗證**：每個檔案用固定版本的網址（`https://huggingface.co/<repo>/resolve/<commit>/<檔名>`）下載，Inno Setup 比對 SHA-256，不符就拒絕安裝、整個安裝**回復原狀**（已實測：把授權檔改一個位元組，安裝以代碼 5 結束，安裝資料夾不留任何檔案）。每個模型資料夾另外放原模型的 `LICENSE` 和 `manifest.json`（來源、版本、授權、SHA-256）。
+- **選擇元件頁**有三種預設：「建議安裝」（程式＋Hy-MT3 1.8B）、「只安裝程式」、「自訂」；自訂時可以勾選任意個模型。勾選 Qwen2.5 3B 時會多一個提示，說明它的授權（Qwen Research License，只能研究與評估），要使用者按「是」才繼續下載。
+- **下載與驗證**：每個檔案用固定版本的網址（`https://huggingface.co/<repo>/resolve/<commit>/<檔名>`）下載，Inno Setup 比對 SHA-256，不符就拒絕安裝、整個安裝**回復原狀**（已實測：把授權檔改一個位元組，安裝以代碼 5 結束，安裝資料夾不留任何檔案）。每個模型資料夾另外放原模型的授權檔（`LICENSE`；Hy-MT3 是 `LICENSE.txt`）和 `manifest.json`（來源、版本、授權、SHA-256）。
 - 重新執行安裝程式可以**補下載其他模型**：已經裝好的模型不會被刪（已實測）。解除安裝會移除安裝程式下載的模型；使用者自己放進 `models\translation\` 的模型留著。使用者資料（設定、翻譯快取、輸出的文字檔）在 `%LOCALAPPDATA%\ScreenTranslator\`，解除安裝不會刪。
 - 沒有選任何模型時會提醒一次；程式找不到模型時，錯誤訊息會告訴使用者「重新執行安裝程式勾選模型，或把 .gguf 檔放到 …\models\translation\<名稱>\」。
 
@@ -43,11 +43,11 @@
 
 ```powershell
 .\ScreenTranslator-0.3.0-beta-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR="D:\Apps\ScreenTranslator" /TYPE=recommended
-.\ScreenTranslator-0.3.0-beta-Setup.exe /VERYSILENT /COMPONENTS="app,models,models\qwen25_1_5b"   # 指定元件
+.\ScreenTranslator-0.3.0-beta-Setup.exe /VERYSILENT /COMPONENTS="app,models,models\hymt3_1_8b"   # 指定元件
 .\ScreenTranslator-0.3.0-beta-Setup.exe /VERYSILENT /TYPE=minimal                                  # 只裝程式
 ```
 
-元件代號在 `installer/models.json` 的 `component`（`qwen25_3b`、`qwen25_1_5b`、`qwen3_4b`、`qwen25_7b`）。
+元件代號在 `installer/models.json` 的 `component`（`hymt3_1_8b`、`qwen25_3b`、`qwen3_4b`、`qwen25_7b`）。
 
 ## 模型清單
 
@@ -63,10 +63,10 @@ python scripts\serve_models.py                       # 127.0.0.1:8765；--tamper
 # 2. 另一個視窗：建一個「從本機伺服器下載」的測試安裝程式
 .\scripts\build_installer.ps1 -Version 0.3.0-beta -ModelHost http://127.0.0.1:8765 -OutputDirectory release\test
 # 3. 靜默安裝到暫存資料夾，再檢查
-.\release\test\ScreenTranslator-0.3.0-beta-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR="$env:TEMP\st" /COMPONENTS="app,models,models\qwen25_1_5b" /LOG="$env:TEMP\st.log"
+.\release\test\ScreenTranslator-0.3.0-beta-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR="$env:TEMP\st" /COMPONENTS="app,models,models\hymt3_1_8b" /LOG="$env:TEMP\st.log"
 ```
 
-要檢查的：模型資料夾裡有 `.gguf`、`LICENSE`、`manifest.json`；`licenses\` 有各套件的授權；`$env:TEMP\st\ScreenTranslator.exe` 能啟動並載入模型（`SCREEN_TRANSLATOR_SMOKE=1`、`SCREEN_TRANSLATOR_SMOKE_SECONDS=40` 讓它跑 40 秒後自己結束，並把 `LOCALAPPDATA` 指到暫存資料夾，不要動到真正的使用者資料）；`unins000.exe /VERYSILENT` 解除安裝後資料夾消失；`--tamper` 時安裝以非零代碼結束、不留檔案。測試安裝程式**不能對外發佈**（它的下載網址是本機）。
+要檢查的：模型資料夾裡有 `.gguf`、授權檔（`LICENSE` 或 `LICENSE.txt`）、`manifest.json`；`licenses\` 有各套件的授權；`$env:TEMP\st\ScreenTranslator.exe` 能啟動並載入模型（`SCREEN_TRANSLATOR_SMOKE=1`、`SCREEN_TRANSLATOR_SMOKE_SECONDS=40` 讓它跑 40 秒後自己結束，並把 `LOCALAPPDATA` 指到暫存資料夾，不要動到真正的使用者資料）；`unins000.exe /VERYSILENT` 解除安裝後資料夾消失；`--tamper` 時安裝以非零代碼結束、不留檔案。測試安裝程式**不能對外發佈**（它的下載網址是本機）。
 
 ## 授權與散布
 

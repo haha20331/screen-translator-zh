@@ -41,3 +41,4 @@ val_data/
 release/
 
 installer/generated/
+.claude

@@ -5,7 +5,7 @@
 ``fetch_translation_models.py`` 下載好）。
 
     python scripts/serve_models.py                      # 127.0.0.1:8765
-    python scripts/serve_models.py --tamper qwen2.5-1.5b-instruct-gguf-q8_0   # 該模型的授權檔內容被改過，安裝程式應該拒絕安裝
+    python scripts/serve_models.py --tamper hy-mt3-1.8b-gguf-q8_0   # 該模型的授權檔內容被改過，安裝程式應該拒絕安裝
 
 只綁在本機位址；Ctrl+C 結束。
 """
@@ -51,7 +51,7 @@ def make_handler(routes: dict, tamper: set[str]):
             with open(path, "rb") as handle:
                 first = True
                 while chunk := handle.read(1 << 20):
-                    if first and name in tamper and path.name == "LICENSE":
+                    if first and name in tamper and path.name.startswith("LICENSE"):
                         chunk = b"X" + chunk[1:]  # 同樣大小、內容不同：SHA-256 不會過
                     first = False
                     self.wfile.write(chunk)

@@ -395,10 +395,10 @@ def _commit(dialog):
 def test_the_combo_lists_auto_and_every_model_and_defaults_to_auto(qapp, tmp_path, models_present):
     dialog = SettingsDialog(AppConfig(tmp_path / "config.json"))
 
-    assert dialog.combo_offline_model.count() == len(OFFLINE_MODEL_CHOICES) == 5  # 自動 + Qwen2.5 的 1.5B Q8／3B Q4／7B Q4 + Qwen3 的 4B Q4
+    assert dialog.combo_offline_model.count() == len(OFFLINE_MODEL_CHOICES) == 5  # 自動 + Hy-MT3 1.8B Q8／Qwen2.5 的 3B Q4／7B Q4 + Qwen3 的 4B Q4
     assert [dialog.combo_offline_model.itemData(i) for i in range(5)] == [
         "auto",
-        "qwen2.5-1.5b-instruct-gguf-q8_0",
+        "hy-mt3-1.8b-gguf-q8_0",
         "qwen2.5-3b-instruct-gguf-q4_k_m",
         "qwen3-4b-gguf-q4_k_m",
         "qwen2.5-7b-instruct-gguf-q4_k_m",
@@ -409,7 +409,7 @@ def test_the_combo_lists_auto_and_every_model_and_defaults_to_auto(qapp, tmp_pat
 
 
 def test_options_without_a_model_file_are_disabled_with_the_reason(qapp, tmp_path, monkeypatch):
-    present = {"qwen2.5-1.5b-instruct-gguf-q8_0", "qwen2.5-3b-instruct-gguf-q4_k_m"}
+    present = {"hy-mt3-1.8b-gguf-q8_0", "qwen2.5-3b-instruct-gguf-q4_k_m"}
     monkeypatch.setattr(settings_module, "llama_model_available", lambda name, model_dir="": name in present)
     monkeypatch.setattr(settings_module, "discover_models", lambda model_dir="": [])
     dialog = SettingsDialog(AppConfig(tmp_path / "config.json"))
@@ -448,7 +448,7 @@ def test_an_untouched_combo_does_not_overwrite_a_custom_model_name(qapp, tmp_pat
     dialog.deleteLater()
 
 
-@pytest.mark.parametrize(("name", "index"), [("auto", 0), ("qwen2.5-1.5b-instruct-gguf-q8_0", 1), ("qwen2.5-3b-instruct-gguf-q4_k_m", 2), ("qwen3-4b-gguf-q4_k_m", 3), ("qwen2.5-7b-instruct-gguf-q4_k_m", 4)])
+@pytest.mark.parametrize(("name", "index"), [("auto", 0), ("hy-mt3-1.8b-gguf-q8_0", 1), ("qwen2.5-3b-instruct-gguf-q4_k_m", 2), ("qwen3-4b-gguf-q4_k_m", 3), ("qwen2.5-7b-instruct-gguf-q4_k_m", 4)])
 def test_existing_settings_select_the_matching_item(qapp, tmp_path, models_present, name, index):
     config = AppConfig(tmp_path / "config.json")
     config.set("translation.offline.model_name", name)
@@ -588,7 +588,9 @@ def test_a_prompt_that_does_not_start_with_the_prefix_skips_the_cache():
 
 
 # ----------------------------------------------------------------------------- 真實模型（開發機有下載才跑）
-_REAL_MODEL = module.OfflineTranslator({"offline": {"engine": "llama.cpp"}})
+# 固定前綴的 KV 快取是 Qwen（ChatML、系統提示加示範）才有的；Hy-MT3 沒有固定前綴，所以這裡指定 Qwen2.5 3B
+_QWEN_3B = {"engine": "llama.cpp", "model_name": "qwen2.5-3b-instruct-gguf-q4_k_m"}
+_REAL_MODEL = module.OfflineTranslator({"offline": _QWEN_3B})
 
 
 def _real_model_present() -> bool:
@@ -601,7 +603,7 @@ def _real_model_present() -> bool:
 
 @pytest.mark.skipif(not _real_model_present(), reason="沒有 llama-cpp-python 或 GGUF 模型")
 def test_real_model_alternating_languages_keeps_one_cached_prefix_per_language():
-    instance = OfflineTranslator({"offline": {"engine": "llama.cpp"}})
+    instance = OfflineTranslator({"offline": _QWEN_3B})
     outputs = [instance.translate([text], "auto", "zh-hant")[0] for text in ["今日はいい天気ですね。", "Where are you going?", "ファイルを保存しますか？", "The door is locked"]]
 
     assert all(outputs) and all(out != text for out, text in zip(outputs, ["今日はいい天気ですね。", "Where are you going?", "ファイルを保存しますか？", "The door is locked"]))

@@ -99,15 +99,14 @@ python scripts/fetch_translation_models.py
 
 | 模型 | 用途 | 大小 |
 |---|---|---|
-| `qwen2.5-3b-instruct-gguf-q4_k_m` | 預設（`auto`），較準；授權僅限研究與評估，不隨程式散布 | 約 2.1 GB |
+| `hy-mt3-1.8b-gguf-q8_0` | 預設（`auto`）：騰訊的翻譯專用模型，Apache-2.0，可隨程式散布；官方簡短指令、沒有歌詞模式與略過擬聲詞（`services/translation/hymt_prompt.py`） | 約 1.9 GB |
+| `qwen2.5-3b-instruct-gguf-q4_k_m` | 舊版的預設（沒有 Hy-MT3 時 `auto` 用它），有歌詞模式與略過擬聲詞；授權僅限研究與評估，不隨程式散布 | 約 2.1 GB |
 | `qwen3-1.7b-gguf-q8_0` | Qwen3 1.7B（官方只有 Q8_0）：Apache-2.0，可隨程式散布；比 Qwen2.5 1.5B 準得多、每句約慢一倍 | 約 1.8 GB |
 | `qwen3-4b-gguf-q4_k_m` | Qwen3 4B：Apache-2.0；比 Qwen2.5 3B 慢約 4 成、多用約 1.4 GB 記憶體，真實字幕上沒有比較準，不建議 | 約 2.5 GB |
-| `qwen2.5-1.5b-instruct-gguf-q4_k_m` | 備用（沒有 3B 時自動使用），最快；Apache-2.0，可隨程式散布 | 約 1.1 GB |
-| `qwen2.5-1.5b-instruct-gguf-q8_0` | 比 1.5B Q4_K_M 少一些小錯，慢約 1.4 倍 | 約 1.9 GB |
 | `qwen2.5-0.5b-instruct-gguf-q8_0` | 最小最快，日文品質差，只適合當速度參考 | 約 0.7 GB |
-| `qwen2.5-7b-instruct-gguf-q4_k_m` | 有獨立顯示卡（可用顯示卡記憶體至少 5.5 GB）時 `auto` 優先使用；CPU 或內顯上每句 1 秒以上、要約 7 GB 記憶體 | 約 4.7 GB |
+| `qwen2.5-7b-instruct-gguf-q4_k_m` | 要手動選（`auto` 不會自動用它）；CPU 或內顯上每句 1 秒以上、要約 7 GB 記憶體 | 約 4.7 GB |
 
-在設定 → 翻譯 →「離線翻譯模型」選模型（預設 `auto`：有獨立顯示卡且放了 7B 用 7B，否則用 3B，沒有 3B 用 1.5B）。換模型比較速度與品質：`python scripts/compare_translation_models.py --reps 3`（結果見 `experiments/MODEL_COMPARISON.md`）。
+在設定 → 翻譯 →「離線翻譯模型」選模型（預設 `auto`：用 Hy-MT3，沒有下載 Hy-MT3 但有 3B 就用 3B）。換模型比較速度與品質：`python scripts/compare_translation_models.py --reps 3`（結果見 `experiments/MODEL_COMPARISON.md`）。
 舊的 `*-ct2-int8`、`nllb-*` 資料夾已不再使用，可以刪除。
 
 ## 用 GPU 加速（選用，Windows）
